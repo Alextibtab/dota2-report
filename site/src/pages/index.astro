@@ -218,12 +218,12 @@ const topAccounts = network.players.slice(0, 12);
         : `seen ${r.count} times in bot games`;
       const pct = (100 * r.count) / (total || 1);
       const pctLabel = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
-      return `<div class="flex items-center gap-4 border-b border-rule py-[7px]">
+      return `<a href="${href}" class="group flex items-center gap-4 border-b border-rule py-[7px] no-underline transition-colors hover:bg-hover-row" title="${e(title)}">
         <span class="flex w-[171px] flex-none gap-[3px]">${icons}</span>
-        <a href="${href}" class="tnum w-[96px] flex-none text-[13px] font-bold no-underline hover:text-signal-ink" title="${e(title)}">${r.count.toLocaleString("en-US")}</a>
+        <span class="tnum w-[96px] flex-none text-[13px] font-bold text-ink transition-colors group-hover:text-signal-ink">${r.count.toLocaleString("en-US")}</span>
         <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="an-bar" style="display:block;height:100%;background:var(--color-signal);width:${pct.toFixed(2)}%"></span></span>
         <span class="tnum w-[56px] flex-none text-right text-[11.5px] text-ink-3">${pctLabel}%</span>
-      </div>`;
+      </a>`;
     }
     T.init({
       tbody: document.getElementById("build-rows"),
