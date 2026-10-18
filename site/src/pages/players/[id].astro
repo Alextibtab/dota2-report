@@ -166,7 +166,7 @@ if (monthKeys.length > 60) {
 const inEvent = (k: string) => k >= "2025-11" && k <= "2026-02";
 const bucketMax = Math.max(...buckets.map((b) => b.matches), 1);
 const barW = Math.max(5, Math.min(22, Math.floor(1100 / buckets.length)));
-const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
+const labelEvery = Math.max(1, Math.ceil(buckets.length / 4), Math.ceil(48 / barW));
 ---
 <Base title={o.name ?? String(p.account_id)} active="Players">
   <script is:inline src="/paged-table.js"></script>
@@ -228,21 +228,21 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
 
   <section class="mt-10 border-t-2 border-ink pt-3">
     <h2 class="text-[13px] font-bold">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · lobby games" : ""}</h2>
-    <div class="mt-4 flex h-40 items-end px-1" data-anim="barsy">
+    <div class="mt-4 flex h-40 items-end gap-px px-1" data-anim="barsy">
       {buckets.map((b, i) => {
         const h = Math.max(3, Math.round(120 * b.matches / bucketMax));
         const farmH = b.matches ? Math.round(h * b.stacked / b.matches) : 0;
                 const tipPos = i === 0 ? "left-0" : i >= buckets.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
         return (
-          <div class="group relative flex flex-col justify-end" style={`width:${barW}px;margin-right:${barW > 10 ? 2 : 1}px`}>
+          <div class="group relative flex min-w-[2px] flex-1 max-w-none flex-col justify-end sm:max-w-[22px]">
             <div class="an-bar flex flex-col justify-end" style={`height:${h}px;border-bottom:${inEvent(b.key) ? "2px solid var(--color-event)" : "none"};--delay:${Math.min(i * 8, 600)}ms`}>
               <div style={`height:${farmH}px;background:var(--color-signal)`}></div>
               <div style={`height:${Math.max(h - farmH, 0)}px;background:var(--color-bar-empty)`}></div>
             </div>
             {i % labelEvery === 0 && (
-              <div class="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-slate-500 transition-colors group-hover:text-slate-300">{b.label}</div>
+              <div class={`absolute top-full mt-2 text-[9px] whitespace-nowrap text-ink-3 transition-colors group-hover:text-ink ${i === 0 ? "left-0" : "left-1/2 -translate-x-1/2"}`}>{b.label}</div>
             )}
-            <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
+            <div class={`pointer-events-none absolute bottom-full mb-1 z-10 hidden border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm group-hover:block ${tipPos}`}>
               <span class="font-semibold text-white">{b.label}</span>
               <span class="text-slate-400"> · {b.matches} games · <span style="color:var(--color-signal)">{b.stacked} bot games</span></span>
             </div>

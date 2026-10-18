@@ -46,7 +46,7 @@ const slots = b.items.length ? b.items : Array(6).fill("");
   </section>
 
   <div class="mt-8 grid gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-    <section class="border-t-2 border-ink pt-3">
+    <section class="min-w-0 border-t-2 border-ink pt-3">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-[13px] font-bold">Games with this build ({b.unique_matches.toLocaleString("en-US")})</h2>
         <div class="flex items-center gap-2">
@@ -72,7 +72,7 @@ const slots = b.items.length ? b.items : Array(6).fill("");
       </div>
     </section>
 
-    <section class="border-t-2 border-ink pt-3">
+    <section class="min-w-0 border-t-2 border-ink pt-3">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-[13px] font-bold">Accounts (<span id="ba-total" class="tnum">…</span>)</h2>
         <div class="flex items-center gap-2">

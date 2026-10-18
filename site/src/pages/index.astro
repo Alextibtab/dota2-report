@@ -15,13 +15,15 @@ const t = network.totals;
 const bh = agg.build_histogram ?? { rows: [], others: 0, unique: 0, total: 1 };
 const tl = agg.timeline ?? [];
 const tlMax = Math.max(...tl.map((w) => w.lobbies), 1);
-const barW = Math.max(3, Math.min(16, Math.floor(1160 / Math.max(tl.length, 1))));
-const step = barW + (barW > 9 ? 1 : 0);
 
-// the Monster Hunter window, marked across the weekly chart
+// the Monster Hunter window, marked across the weekly chart (percent widths:
+// the chart is fluid so it never overflows on narrow screens)
 const evIdx = tl.map((w, i) => (w.event ? i : -1)).filter((i) => i >= 0);
 const evBand = evIdx.length
-  ? { left: evIdx[0] * step, width: (evIdx[evIdx.length - 1] - evIdx[0] + 1) * step }
+  ? {
+      left: (evIdx[0] / Math.max(tl.length, 1)) * 100,
+      width: ((evIdx[evIdx.length - 1] - evIdx[0] + 1) / Math.max(tl.length, 1)) * 100,
+    }
   : null;
 
 const campaigns = campaignsData.campaigns as any[];
@@ -220,7 +222,7 @@ const topAccounts = network.players.slice(0, 12);
         : `seen ${r.count} times in bot games`;
       const pct = (100 * r.count) / (total || 1);
       const pctLabel = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
-      return `<a href="${href}" class="group flex items-center gap-4 border-b border-rule py-[7px] no-underline transition-colors hover:bg-hover-row" title="${e(title)}">
+      return `<a href="${href}" class="group flex items-center gap-2 border-b border-rule py-[7px] no-underline transition-colors hover:bg-hover-row sm:gap-4" title="${e(title)}">
         <span class="flex w-[171px] flex-none gap-[3px]">${icons}</span>
         <span class="tnum w-[96px] flex-none text-[13px] font-bold text-ink transition-colors group-hover:text-signal-ink">${r.count.toLocaleString("en-US")}</span>
         <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="an-bar" style="display:block;height:100%;background:var(--color-signal);width:${pct.toFixed(2)}%"></span></span>
@@ -252,22 +254,22 @@ const topAccounts = network.players.slice(0, 12);
     </div>
     <div class="relative mt-5 h-28">
       {evBand && (
-        <div class="absolute inset-y-0" style={`left:${evBand.left}px;width:${evBand.width}px`}>
+        <div class="absolute inset-y-0" style={`left:${evBand.left}%;width:${evBand.width}%`}>
           <div class="h-full border-x border-dashed border-event/50 bg-event/[0.06]"></div>
           <span class="absolute top-0 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap bg-paper px-1.5 text-[10.5px] font-semibold text-event sm:block">
             Monster Hunter event
           </span>
         </div>
       )}
-      <div class="relative flex h-full items-end" data-anim="barsy">
+      <div class="relative flex h-full items-end gap-px" data-anim="barsy">
         {tl.map((w, i) => {
           const h = w.lobbies ? Math.min(100, Math.max(3, Math.round(100 * Math.sqrt(w.lobbies / tlMax)))) : 2;
           const tipPos = i === 0 ? "left-0" : i >= tl.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
           return (
-            <div class="group relative h-full shrink-0" style={`width:${barW}px;margin-right:${barW > 9 ? 1 : 0}px`}>
+            <div class="group relative h-full min-w-[2px] flex-1 max-w-[16px]">
               <div class="an-bar absolute bottom-0 w-full"
                 style={`height:${h}%;background:${w.lobbies ? "var(--color-signal)" : "var(--color-bar-empty)"};--delay:${Math.min(i * 5, 500)}ms`}></div>
-              <div class={`pointer-events-none absolute bottom-full z-10 mb-1 border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap opacity-0 shadow-sm transition-opacity duration-100 group-hover:opacity-100 ${tipPos}`}>
+              <div class={`pointer-events-none absolute bottom-full z-10 mb-1 hidden border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm group-hover:block ${tipPos}`}>
                 <span class="tnum font-bold">{w.week.slice(0, 10)}</span>
                 <span class="text-ink-3"> · {w.lobbies} games</span>
               </div>
@@ -280,7 +282,7 @@ const topAccounts = network.players.slice(0, 12);
       {tickIdx.map((i, k) => (
         <span
           class="tnum absolute whitespace-nowrap"
-          style={`left:${i * step}px;${k === 0 ? "" : k === tickIdx.length - 1 ? "transform:translateX(-100%);" : "transform:translateX(-50%);"}`}
+          style={`left:${(i / Math.max(1, tl.length - 1)) * 100}%;${k === 0 ? "" : k === tickIdx.length - 1 ? "transform:translateX(-100%);" : "transform:translateX(-50%);"}`}
         >{weekLabel(tl[i].week)}</span>
       ))}
     </div>
@@ -334,7 +336,8 @@ const topAccounts = network.players.slice(0, 12);
       <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Most active accounts</h2>
       <a href="/players" class="text-[12.5px] font-semibold no-underline hover:underline">All {players.length.toLocaleString("en-US")} archived players →</a>
     </div>
-    <table class="data mt-4">
+    <div class="mt-4 overflow-x-auto">
+    <table class="data">
       <thead>
         <tr>
           <th>Player</th>
@@ -354,6 +357,7 @@ const topAccounts = network.players.slice(0, 12);
         ))}
       </tbody>
     </table>
+    </div>
   </section>
 
   <!-- ================= method note ================= -->

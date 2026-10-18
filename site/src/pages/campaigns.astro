@@ -51,8 +51,10 @@ const list = campaigns.campaigns.slice().reverse();
   </section>
 
   {list.map((c) => {
+    // bars are fluid (flex) but capped; label density follows the actual bar
+    // width so short campaigns don't cram labels and long ones stay readable
     const barW = Math.max(4, Math.min(34, Math.floor(1100 / c.daily.length)));
-    const labelEvery = Math.max(1, Math.ceil(52 / c.daily.length));
+    const labelEvery = Math.max(1, Math.ceil(c.daily.length / 4), Math.ceil(60 / barW));
     // scale each campaign against its own busiest day
     const maxDay = Math.max(...c.daily.map((d) => d.lobbies), 1);
     return (
@@ -70,18 +72,18 @@ const list = campaigns.campaigns.slice().reverse();
         </div>
 
         <h3 class="mt-6 mb-3 text-[13px] font-bold">Daily snapshot</h3>
-        <div class="mb-6 flex h-28 items-end px-1" data-anim="barsy">
+        <div class="mb-6 flex h-28 items-end gap-px px-1" data-anim="barsy">
           {c.daily.map((d, i) => {
             const h = Math.max(2, Math.round(100 * d.lobbies / maxDay));
             const tipPos = i === 0 ? "left-0" : i >= c.daily.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
             const inEvent = d.day >= EV_START && d.day <= EV_END;
             return (
-              <div class="group relative shrink-0" style={`width:${barW}px;margin-right:${barW > 8 ? 1 : 0}px`}>
+              <div class="group relative min-w-[2px] flex-1 max-w-none sm:max-w-[34px]">
                 <div class="an-bar" style={`height:${h}px;background:${d.lobbies ? "var(--color-signal)" : "var(--color-bar-empty)"};border-bottom:${inEvent ? "2px solid var(--color-event)" : "none"};--delay:${Math.min(i * 12, 600)}ms`}></div>
                 {i % labelEvery === 0 && (
-                  <div class="tnum absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-ink-3 transition-colors group-hover:text-ink">{d.day}</div>
+                  <div class={`tnum absolute top-full mt-2 text-[9px] whitespace-nowrap text-ink-3 transition-colors group-hover:text-ink ${i === 0 ? "left-0" : "left-1/2 -translate-x-1/2"}`}>{d.day}</div>
                 )}
-                <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm ${tipPos}`}>
+                <div class={`pointer-events-none absolute bottom-full mb-1 z-10 hidden border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm group-hover:block ${tipPos}`}>
                   <span class="tnum font-bold">{d.day}</span>
                   <span class="text-ink-3"> · {d.lobbies} games</span>
                 </div>
@@ -103,7 +105,7 @@ const list = campaigns.campaigns.slice().reverse();
           </div>
           <div class="max-h-[560px] overflow-auto">
             <table class="data table-fixed w-full">
-              <colgroup><col class="w-[78%]" /><col class="w-[10%]" /><col class="w-[12%]" /></colgroup>
+              <colgroup><col class="w-[64%] sm:w-[78%]" /><col class="w-[18%] sm:w-[10%]" /><col class="w-[18%] sm:w-[12%]" /></colgroup>
               <thead><tr><th>Player</th><th>Games</th><th>Hours</th></tr></thead>
               <tbody data-acc-tbody={c.id}></tbody>
             </table>
