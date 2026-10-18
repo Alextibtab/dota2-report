@@ -28,7 +28,7 @@ const singles = Array.from({ length: stacksStats.stats.singles });
       function stackCard(g) {
         const badge = g.verified
           ? `<span class="pill pill-farm ml-1 align-middle" title="party structure from OpenDota replay parsing">verified party</span>`
-          : `<span class="pill pill-neutral ml-1 align-middle" title="party structure inferred from same-team grouping — the replay no longer exists">same team (unverified)</span>`;
+          : `<span class="pill pill-neutral ml-1 align-middle" title="unverified — inferred from same-team grouping; the replay no longer exists">unverified</span>`;
         const members = g.members.map(memberRow).join("");
         return `<div class="flex h-full flex-col border border-rule bg-sheet p-3">
           <div class="mb-2 flex items-center justify-between gap-2">
