@@ -55,6 +55,7 @@ from detection import (
     active_slugs,
     dur_to_s,
     is_bot_build,
+    is_strong_bot_build,
     nw_gold,
     has_build_evidence,
     stacked_slug,
@@ -94,8 +95,10 @@ def classify_team(ps: list, known: set) -> dict | None:
     golds = [nw_gold(p.get("net_worth")) for p in ps]
     golds_ok = [g for g in golds if g is not None]
     floor = 0.25 * statistics.median(golds_ok) if len(golds_ok) >= 3 else None
-    ps = [p for p, g in zip(ps, golds)
-          if g is None or floor is None or g >= floor]
+    for p, g in zip(ps, golds):
+        if not (g is None or floor is None or g >= floor):
+            p["net_worth_collapsed"] = True
+    ps = [p for p in ps if not p.get("net_worth_collapsed")]
     builds = [active_items(p) for p in ps]
     tread_players = sum(1 for b in builds if b.count("power-treads") >= BOT_TREADS_MIN)
     empty_players = sum(1 for b in builds if len(b) <= EMPTY_MAX_ITEMS)
@@ -197,7 +200,7 @@ def build_players(network_matches: dict[int, dict] | None = None, exclude: set[i
             dt = datetime.fromisoformat(m["date"]).astimezone(timezone.utc)
             wk = dt.strftime("%G-W%V")
             weeks[wk] += 1
-            if has_build_evidence(m.get("items") or [], m.get("duration")) and is_bot_build(m.get("items") or []):
+            if has_build_evidence(m.get("items") or [], m.get("duration")) and is_strong_bot_build(m.get("items") or []):
                 bot_weeks[wk] += 1
             if m.get("result") == "win":
                 wins_weeks[wk] += 1
@@ -669,6 +672,9 @@ def build_network() -> dict:
         for i, p in enumerate(md["roster"]):
             if not p.get("bot_side"):
                 continue
+            # players who left/abandoned had their items sold; never count them
+            if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
+                continue
             aid = p.get("account_id")
             key = (md["match_id"], aid if aid else f"anon:{i}")
             if key in seen:
@@ -695,7 +701,9 @@ def build_network() -> dict:
                 continue
             if not has_build_evidence(m.get("items") or [], m.get("duration")):
                 continue
-            if not is_bot_build(m.get("items") or []):
+            # empty/near-empty builds are not accepted here: without the
+            # lobby page they are indistinguishable from an abandon (items sold)
+            if not is_strong_bot_build(m.get("items") or []):
                 continue
             key = (m.get("match_id"), e["account_id"])
             if key in seen:

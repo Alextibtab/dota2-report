@@ -123,6 +123,24 @@ def has_build_evidence(items: list, duration: str | None) -> bool:
     return (dur_to_s(duration) or 0) >= 300
 
 
+def is_strong_bot_build(items: list) -> bool:
+    """Item-only evidence strong enough to count without lobby context.
+
+    Used for personal match archives: repeat tread stacks, stacked copies of
+    one item, or a primitive kit built around drum/blink/wind lace. Empty or
+    near-empty builds are deliberately NOT strong — a player who abandons has
+    their items sold, which mimics them, so they only count as evidence when
+    the whole lobby has been scraped and classified."""
+    if treads_in(items) >= BOT_TREADS_MIN:
+        return True
+    if stacked_slug(items) is not None:
+        return True
+    slugs = [(i if isinstance(i, str) else i.get("slug")) for i in items]
+    slugs = [s for s in slugs if s and s not in NEUTRAL_SLUGS]
+    core = sum(1 for s in slugs if s in CORE_SLUGS)
+    return core >= 2 and all(s in PRIMITIVE_SLUGS for s in slugs)
+
+
 def signature_of(items: list) -> str:
     """Primary bot signature of one final-item build: 'treads' | 'stacked' |
     'empty' | 'primitive' | 'clean' (or 'other' for team-rule-only evidence,

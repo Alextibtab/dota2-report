@@ -121,15 +121,21 @@ const NEUTRAL_SLUGS = new Set([
 // Keep in sync with detection.py.
 const STACK_ITEM_MIN = 3;
 const STACK_ITEM_EXCLUDE = new Set(["iron-branch"]);
-const isBotBuild = (m: { treads: number; lobby?: string; items: { slug: string }[] }) => {
+const CORE_SLUGS = new Set(["drum-of-endurance", "blink-dagger", "wind-lace"]);
+// per-row marking for the activity timeline. Rows from a classified lobby
+// (bot_side) count directly; archive rows need item evidence strong enough to
+// survive an abandon: empty inventories are not evidence, because a player
+// who leaves has their items sold. Mirrors detection.is_strong_bot_build.
+const isBotBuild = (m: { treads: number; lobby?: string; items: { slug: string }[]; bot_side?: boolean }) => {
+  if (m.bot_side) return true;
   if (String(m.lobby || "").toUpperCase() === "BOT") return false;
   if (m.treads >= 2) return true;
   const slugs = m.items.map((i) => i.slug).filter((s) => s && !NEUTRAL_SLUGS.has(s));
-  if (slugs.every((s) => PRIMITIVE_SLUGS.has(s))) return true;
   const counts = new Map<string, number>();
   for (const s of slugs) counts.set(s, (counts.get(s) ?? 0) + 1);
   for (const [s, n] of counts) if (n >= STACK_ITEM_MIN && !STACK_ITEM_EXCLUDE.has(s)) return true;
-  return false;
+  const core = slugs.filter((s) => CORE_SLUGS.has(s)).length;
+  return core >= 2 && slugs.every((s) => PRIMITIVE_SLUGS.has(s));
 };
 const byMonth = new Map();
 for (const m of rows) {
@@ -278,7 +284,11 @@ const labelEvery = Math.max(1, Math.ceil(buckets.length / 4), Math.ceil(48 / bar
       </p>
     )}
     <div class="max-h-[560px] overflow-auto">
-    <table class="data">
+    <table class="data w-full min-w-[880px] table-fixed">
+      <colgroup>
+        <col class="w-[10%]" /><col class="w-[13%]" /><col class="w-[8%]" /><col class="w-[22%]" />
+        <col class="w-[8%]" /><col class="w-[9%]" /><col class="w-[8%]" /><col class="w-[22%]" />
+      </colgroup>
       <thead><tr><th>Date</th><th>Hero</th><th>Result</th><th>Lobby</th><th>Party</th><th>Duration</th><th>KDA</th><th>Final items</th></tr></thead>
       <tbody id="m-tbody" data-aid={p.account_id}></tbody>
     </table>
