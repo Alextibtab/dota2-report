@@ -19,8 +19,8 @@ const noun = kind === "player" ? "player" : kind === "match" ? "match" : "build"
   data-noun={noun}
   hidden
   class="border border-red-900/50 bg-abyss px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-red-700 hover:text-red-400 disabled:opacity-40"
-  title={`debug: exclude this ${noun} from the report (queues a rebuild)`}
->exclude {noun}</button>
+  title={`exclude this ${noun} from every future rebuild (stored in data/network/review.json)`}
+>exclude {noun} from report</button>
 
 <script is:inline>
   (function () {

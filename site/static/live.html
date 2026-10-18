@@ -73,6 +73,24 @@
     </div>
 
     <div class="card">
+      <h2 class="h-label mb-2 text-white">Manual exclusions (filter list)</h2>
+      <p class="desc">Profiles, matches and builds excluded from the report via the buttons on
+        their pages, stored in <code>data/network/review.json</code>. They stay out of every
+        rebuild until removed through the review API.</p>
+      <div class="mt-3 text-[12px] text-slate-400" id="review-counts">…</div>
+    </div>
+
+    <div class="card">
+      <h2 class="h-label mb-2 text-white">Continuous expansion</h2>
+      <p class="desc">Runs round after round: collate the registry, archive new accounts,
+        deep-scrape their lobbies, enrich via OpenDota and rebuild — then wait ten minutes
+        and repeat. Leave it running to grow the dataset; cancel it from the job queue.</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <button class="btn btn-primary" data-launch="auto" data-opts='{"forever":true}'>Start continuous expansion</button>
+      </div>
+    </div>
+
+    <div class="card">
       <h2 class="h-label mb-2 text-white">Rebuild dataset + site</h2>
       <p class="desc">Regenerates the JSON the report is built from (profile stats, network, party
         verification) and re-renders every page. Runs automatically after every successful job, but
@@ -191,5 +209,17 @@ async function refresh() {
 }
 refresh();
 setInterval(refresh, 1000);
+
+async function refreshReview() {
+  try {
+    const r = await fetch("/api/review");
+    const d = await r.json();
+    const n = (k) => (d[k] || []).length;
+    document.getElementById("review-counts").textContent =
+      `${n("players")} players · ${n("matches")} matches · ${n("builds")} builds excluded`;
+  } catch { /* static host — no API */ }
+}
+refreshReview();
+setInterval(refreshReview, 10000);
 </script>
 </body></html>

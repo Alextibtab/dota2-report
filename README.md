@@ -69,6 +69,9 @@ deep scrape -> enrich for N rounds:
 
 ```
 python3 scraper.py auto --start-account <account_id> --rounds 3 --deep-limit 8
+# keep it running instead: sweeps, archives, deep-scrapes, enriches and
+# rebuilds round after round (Ctrl-C / cancel the job to stop):
+python3 scraper.py auto --start-account <account_id> --forever --pause 600
 ```
 
 `make_spreadsheets.py` exports bot_network.xlsx + players.csv + matches.csv
@@ -131,8 +134,10 @@ dataset + Astro site, so the report always reflects the latest scrape.
   needs GNU tar and `zstd`.
 - `data/`, `site/dist/` and generated JSON are gitignored and stay local —
   only `data/network/excluded.json` (hand-curated exclusions) is tracked.
-  Manual review removals from the live page land in `data/network/review.json`
-  (also local); fold anything permanent into `excluded.json`.
+- Manual review: while `deno task serve` is running, every player and match
+  page has an "exclude from report" button. Exclusions are written to
+  `data/network/review.json` (local) and a rebuild is queued; `/live` shows
+  the current filter list. Fold permanent exclusions into `excluded.json`.
 - Deploys are static: `bash make-deploy-snapshot.sh` then upload `site/dist`
   with `deno deploy` (see the script header for the exact command).
 

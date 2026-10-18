@@ -88,8 +88,11 @@ function makeJob(type: JobType, accountId?: number, opts?: Record<string, number
         `--start-account ${START_ACCOUNT}`,
         `--rounds ${opts?.rounds ?? 3}`,
         `--deep-limit ${opts?.deep_limit ?? 8}`,
+        ...(opts?.forever ? ["--forever"] : []),
       ].join(" ");
-      label = "continuous expansion (sweep + deep scrape + enrich)";
+      label = opts?.forever
+        ? "continuous expansion (running until cancelled)"
+        : "expansion rounds (sweep + deep scrape + enrich)";
       break;
   }
   return { id, type, account_id: accountId, label, cmd, status: "queued", logFile: `${LOGS_DIR}/job-${id}.log` };

@@ -1168,14 +1168,20 @@ def cmd_auto(args):
     deep_done = json.loads(DEEP_DONE_FILE.read_text()) if DEEP_DONE_FILE.exists() else {}
     start_account = str(args.start_account)
 
-    for rnd in range(1, args.rounds + 1):
-        report_progress(phase=f"round-{rnd}-collate", round=rnd, rounds=args.rounds)
+    rounds_total = None if args.forever else args.rounds
+    rnd = 0
+    try:
+      while True:
+        rnd += 1
+        if rounds_total is not None and rnd > rounds_total:
+            break
+        report_progress(phase=f"round-{rnd}-collate", round=rnd, rounds=rounds_total or 0)
         _run_step([sys.executable, "scraper.py", "network", start_account, "--min-games", "1"])
         reg_file = ROOT / "data" / "network" / "players.json"
         registry = json.loads(reg_file.read_text())
 
         # 1. archive every account not yet archived (or with a capped/empty archive)
-        report_progress(phase=f"round-{rnd}-sweep", round=rnd, rounds=args.rounds)
+        report_progress(phase=f"round-{rnd}-sweep", round=rnd, rounds=rounds_total or 0)
         _run_step([sys.executable, "scraper.py", "scrape-network", start_account,
                    "--min-games", "1", "--max-pages", str(args.max_pages)])
 
@@ -1227,7 +1233,7 @@ def cmd_auto(args):
         todo.sort(key=lambda e: (-e["sig_matches"], -e["all_matches"]))
         batch = todo[: args.deep_limit]
         print(f"== round {rnd}: {len(todo)} accounts await deep scraping, doing {len(batch)}", flush=True)
-        report_progress(phase=f"round-{rnd}-deep", round=rnd, rounds=args.rounds, done=0, total=len(batch))
+        report_progress(phase=f"round-{rnd}-deep", round=rnd, rounds=rounds_total or 0, done=0, total=len(batch))
         for i, e in enumerate(batch, 1):
             aid = e["account_id"]
             print(f"== deep scraping {aid} ({', '.join(e['names']) or 'anonymous'}), {e['sig_matches']} signature / {e['all_matches']} archived games", flush=True)
@@ -1235,11 +1241,18 @@ def cmd_auto(args):
             _run_step([sys.executable, "scraper.py", "opendota", str(aid), "--max-wait", str(args.od_max_wait)])
             deep_done[str(aid)] = {"ts": time.time(), "sig": e["sig_matches"]}
             DEEP_DONE_FILE.write_text(json.dumps(deep_done))
-            report_progress(phase=f"round-{rnd}-deep", round=rnd, rounds=args.rounds, done=i, total=len(batch),
+            report_progress(phase=f"round-{rnd}-deep", round=rnd, rounds=rounds_total or 0, done=i, total=len(batch),
                             current=aid, current_name=e["names"][0] if e["names"] else None)
 
         # refresh registry with the newly discovered players before next round
         _run_step([sys.executable, "scraper.py", "network", start_account, "--min-games", "1"])
+
+        if rounds_total is None:
+            print(f"== round {rnd} complete; sleeping {args.pause}s before the next round", flush=True)
+            time.sleep(args.pause)
+    except KeyboardInterrupt:
+        print("\nauto stopped", flush=True)
+        return
 
     print("auto pipeline complete", flush=True)
 
@@ -1320,6 +1333,8 @@ def main():
 
     au = sub.add_parser("auto", help="continuous expansion: sweep + deep scrape + collate, N rounds")
     au.add_argument("--start-account", dest="start_account", type=int, default=811754290, help="account id used to expand the network")
+    au.add_argument("--forever", action="store_true", help="keep running round after round (until cancelled)")
+    au.add_argument("--pause", type=float, default=600, help="seconds to wait between rounds with --forever")
     au.add_argument("--rounds", type=int, default=3)
     au.add_argument("--deep-limit", type=int, default=8, help="max accounts deep-scraped per round")
     au.add_argument("--max-pages", type=int, default=50, help="archive depth for sweeps")
