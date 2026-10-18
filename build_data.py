@@ -669,11 +669,28 @@ def build_network() -> dict:
     for md in matches:
         if not md["bot_sides"]:
             continue
+        # a build only counts from a classified lobby when it is shared by at
+        # least two players on that side, or is strong on its own: a lone odd
+        # build on an otherwise ordinary side is noise (a ragequit build, or a
+        # human mixed into a partly-bot team)
+        side_counts: dict = {}
+        for fac in md["bot_sides"]:
+            c: Counter = Counter()
+            for p in md["roster"]:
+                if p.get("faction") != fac or not p.get("bot_side"):
+                    continue
+                if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
+                    continue
+                c[active_slugs(p)] += 1
+            side_counts[fac] = c
         for i, p in enumerate(md["roster"]):
             if not p.get("bot_side"):
                 continue
             # players who left/abandoned had their items sold; never count them
             if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
+                continue
+            b = active_slugs(p)
+            if side_counts.get(p.get("faction"), {}).get(b, 0) < 2 and not is_strong_bot_build(b):
                 continue
             aid = p.get("account_id")
             key = (md["match_id"], aid if aid else f"anon:{i}")
@@ -682,7 +699,6 @@ def build_network() -> dict:
             seen.add(key)
             for it in p.get("items") or []:
                 slug_names[it["slug"]] = it.get("item") or it["slug"]
-            b = active_slugs(p)
             agg_builds[b] += 1
             dur_s = dur_to_s(md.get("duration")) or 0
             if dur_s >= BOT_MIN_SECS_FOR_HOURS:
@@ -735,6 +751,12 @@ def build_network() -> dict:
     # report-data/builds/<id>.json, fetched client-side by the paginated
     # /build/{id} pages — inlining them would bloat every page to megabytes.
     builds_out = []
+    # clear stale payloads: build ids/accounts that no longer qualify must not
+    # keep serving pages from an older build
+    for stale in (PUB / "builds", PUB / "players"):
+        if stale.is_dir():
+            for f in stale.glob("*.json"):
+                f.unlink()
     (PUB / "builds").mkdir(parents=True, exist_ok=True)
     for k, v in agg_builds.most_common():
         bid = build_id(k)
