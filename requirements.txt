@@ -1,0 +1,6 @@
+# Scraper + site-data pipeline (system python3 or any venv):
+#   pip install -r requirements.txt
+curl-cffi==0.16.3
+beautifulsoup4==4.15.0
+# Spreadsheet export only (make_spreadsheets.py); lives in .venv/:
+openpyxl==3.1.5

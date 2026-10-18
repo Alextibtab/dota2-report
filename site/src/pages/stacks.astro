@@ -1,0 +1,128 @@
+---
+import Base from "../layouts/Base.astro";
+import stacksStats from "../data/stacks.json";
+const network = { totals: stacksStats.totals };
+const recurring = Array.from({ length: stacksStats.stats.recurring });
+const singles = Array.from({ length: stacksStats.stats.singles });
+---
+<Base title="Stacks" active="Stacks">
+  <script is:inline src="/paged-table.js"></script>
+  <script is:inline>
+    window.__stackCard = (function () {
+      const esc = window.__pagedTables.esc;
+      function memberRow(m) {
+        const isId = /^\d+$/.test(String(m));
+        if (!isId) {
+          return `<div class="flex items-center gap-1.5 text-slate-400" title="anonymous account (match data hidden)"><span class="inline-flex items-center justify-center bg-slate-600/40 text-[9px] font-bold text-slate-300" style="width:20px;height:20px">?</span><span class="italic max-w-[160px] truncate">${esc(m)}</span></div>`;
+        }
+        const info = (window.__stackMemberInfo || {})[String(m)];
+        const avatar = `<img src="/assets/avatars/${m}.jpg" width="20" height="20" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">`;
+        if (info && info.dossier) {
+          return `<div class="min-w-0"><a href="/players/${m}" class="inline-flex items-center gap-1.5 min-w-0 no-underline">${avatar}<span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${esc(info.name || m)}</span></a></div>`;
+        }
+        if (info) {
+          return `<div class="flex items-center gap-1.5 min-w-0 text-slate-400" title="involved — profile pending archive">${avatar}<span class="max-w-[160px] truncate">${esc(info.name || m)}</span></div>`;
+        }
+        return `<div class="flex items-center gap-1.5 min-w-0 text-slate-400" title="no bot-game evidence">${avatar}<span class="max-w-[160px] truncate">${esc(m)}</span></div>`;
+      }
+      function stackCard(g) {
+        const badge = g.verified
+          ? `<span class="pill pill-farm ml-1 align-middle" title="party structure from OpenDota replay parsing">verified party</span>`
+          : `<span class="pill pill-neutral ml-1 align-middle" title="party structure inferred from same-team grouping — the replay no longer exists">same team (unverified)</span>`;
+        const members = g.members.map(memberRow).join("");
+        return `<div class="border border-edge/60 bg-panel2/40 p-3">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="text-[12px] font-semibold text-white whitespace-nowrap">${g.matches} game${g.matches === 1 ? "" : "s"}${badge}</span>
+            <span class="text-[11px] text-slate-500 whitespace-nowrap">${esc((g.first || "").slice(0, 10))} → ${esc((g.last || "").slice(0, 10))}</span>
+          </div>
+          <div class="flex flex-col gap-1">${members}</div>
+        </div>`;
+      }
+      return { stackCard };
+    })();
+  </script>
+
+  <section class="card mb-5">
+    <h1 class="font-display text-xl font-bold text-white">Party stacks</h1>
+    <p class="mt-1 max-w-3xl text-[13px] leading-relaxed text-slate-400">
+      Exact player lineups that queued together across the {network.totals.deep_matches} deep-scraped
+      bot games (party membership from OpenDota replay parsing).
+      {network.totals.involved_players} involved accounts (bot-side participation) have profiles in the
+      <a href="/players">players tab</a>; {network.totals.filler_players} accounts with no bot
+      games are shown without profiles. Stacks from replay-parsed games are marked
+      <span class="pill pill-farm mx-1 align-middle">verified party</span>; eras whose replays have
+      expired are grouped by same-team membership and marked unverified.
+    </p>
+  </section>
+
+  <section class="card mb-5">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="h-label">Recurring stacks ({recurring.length}, sorted by games)</h2>
+      <div class="flex items-center gap-2">
+        <input id="rec-search" type="search" placeholder="find player…" autocomplete="off"
+          class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
+        <select id="rec-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+          <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+        </select>
+      </div>
+    </div>
+    <div id="rec-grid" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+    <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+      <span id="rec-count"></span>
+      <div class="flex items-center gap-2">
+        <button id="rec-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+        <span id="rec-page"></span>
+        <button id="rec-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="h-label">One-off stacks ({singles.length})</h2>
+      <div class="flex items-center gap-2">
+        <input id="sing-search" type="search" placeholder="find player…" autocomplete="off"
+          class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
+        <select id="sing-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+          <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+        </select>
+      </div>
+    </div>
+    <div id="sing-grid" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+    <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+      <span id="sing-count"></span>
+      <div class="flex items-center gap-2">
+        <button id="sing-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+        <span id="sing-page"></span>
+        <button id="sing-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      const T = window.__pagedTables;
+      fetch("/report-data/stacks.json").then((r) => r.json()).then(({ stacks, memberInfo }) => {
+        window.__stackMemberInfo = memberInfo;
+        const initSet = (ids, rows) => T.init({
+          tbody: document.getElementById(ids.tbody),
+          search: document.getElementById(ids.search),
+          size: document.getElementById(ids.size),
+          count: document.getElementById(ids.count),
+          prev: document.getElementById(ids.prev),
+          next: document.getElementById(ids.next),
+          page: document.getElementById(ids.page),
+          rows,
+          rowHtml: window.__stackCard.stackCard,
+          emptyHtml: `<p class="text-[12px] text-slate-500">no stacks match</p>`,
+          searchOf: (g) => `${g.matches} ${g.members.join(" ")} ${g.members.map((m) => (memberInfo[String(m)] || {}).name || "").join(" ")}`.toLowerCase(),
+        });
+        const recurring = stacks.filter((g) => g.matches >= 2);
+        const singles = stacks.filter((g) => g.matches === 1).sort((a, b) => (b.first || "").localeCompare(a.first || ""));
+        initSet({ tbody: "rec-grid", search: "rec-search", size: "rec-size", count: "rec-count", prev: "rec-prev", next: "rec-next", page: "rec-page" }, recurring);
+        initSet({ tbody: "sing-grid", search: "sing-search", size: "sing-size", count: "sing-count", prev: "sing-prev", next: "sing-next", page: "sing-page" }, singles);
+      });
+    })();
+  </script>
+
+</Base>

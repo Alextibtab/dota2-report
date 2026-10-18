@@ -1,0 +1,33 @@
+---
+interface Props {
+  id: string | number;
+  name?: string | null;
+  anonymous?: boolean;
+  unlinked?: boolean;
+  size?: number;
+  class?: string;
+  tooltip?: string;
+}
+const { id, name, anonymous, unlinked, size = 24, class: cls = "", tooltip } = Astro.props;
+const label = name ?? (anonymous ? "Anonymous" : String(id));
+const tip = tooltip ?? (anonymous ? "anonymous account (match data hidden)" : "no bot-game evidence");
+---
+{anonymous || unlinked ? (
+  <span class={`inline-flex items-center gap-1.5 min-w-0 text-slate-400 ${cls}`} title={tip}>
+    {anonymous ? (
+      <span class={`inline-flex items-center justify-center bg-slate-600/40 text-[9px] font-bold text-slate-300`} style={`width:${size}px;height:${size}px`}>?</span>
+    ) : (
+      <img src={`/assets/avatars/${id}.jpg`} alt={label} width={size} height={size} loading="lazy"
+        class="bg-panel2 object-cover"
+        onerror={`this.onerror=null;this.src='/assets/avatars/default.jpg'`} />
+    )}
+    <span class="italic max-w-[160px] truncate">{label}</span>
+  </span>
+) : (
+  <a href={`/players/${id}`} class={`inline-flex items-center gap-1.5 min-w-0 no-underline ${cls}`}>
+    <img src={`/assets/avatars/${id}.jpg`} alt={label} width={size} height={size} loading="lazy"
+      class="bg-panel2 object-cover"
+      onerror={`this.onerror=null;this.src='/assets/avatars/default.jpg'`} />
+    <span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">{label}</span>
+  </a>
+)}

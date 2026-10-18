@@ -1,0 +1,91 @@
+---
+import Base from "../../layouts/Base.astro";
+import players from "../../data/players.json";
+import network from "../../data/network.json";
+
+---
+<Base title="Players" active="Players">
+  <script is:inline src="/paged-table.js"></script>
+
+  <div class="mb-5 flex flex-wrap items-baseline gap-4">
+    <h1 class="font-display text-xl font-bold text-white">Player profiles</h1>
+    <p class="text-[13px] text-slate-400">sorted by bot games · private profiles show their verified games</p>
+  </div>
+
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <span id="p-count" class="text-[11px] text-slate-500"></span>
+
+    <div class="flex items-center gap-2">
+      <input id="p-search" type="search" placeholder="find player…" autocomplete="off"
+        class="w-56 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
+      <select id="p-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+        <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="p-grid" class="grid gap-5 md:grid-cols-2 xl:grid-cols-3"></div>
+
+  <div class="mt-4 flex items-center justify-between text-[11px] text-slate-500">
+    <span></span>
+    <div class="flex items-center gap-2">
+      <button id="p-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+      <span id="p-page"></span>
+      <button id="p-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+    </div>
+  </div>
+
+    <script is:inline>
+    (function () {
+      const T = window.__pagedTables;
+      const e = T.esc;
+      const MEDALS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"];
+      const medalIdx = (rank) => MEDALS.findIndex((mm) => (rank || "").trim().startsWith(mm));
+      function cardHtml(c) {
+        const mi = medalIdx(c.rank);
+        const medal = mi >= 0 ? `<img src="/assets/rank/rank_icon_${mi + 1}.png" width="14" height="14" class="inline align-middle" alt="" title="${e(c.rank)}">` : "";
+        const dr = c.first
+          ? `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="tabular-nums">${e(c.first)}</span><svg width="14" height="8" viewBox="0 0 14 8" fill="none" class="shrink-0 text-slate-500" style="transform:translateY(-1.5px)" aria-hidden="true"><path d="M0.5 4h12M9.5 0.8L12.7 4l-3.2 3.2" stroke="currentColor" stroke-width="1.4"></path></svg><span class="tabular-nums">${e(c.last)}</span></span>`
+          : `<span>—</span>`;
+        const footer = c.deep
+          ? ` · in ${c.deep} ${c.fromLobby ? "verified" : "archived"} ${c.deep === 1 ? "game" : "games"}`
+          : "";
+        return `<a href="/players/${c.id}" class="card card-interactive block no-underline">
+          <div class="flex items-center gap-4">
+            <img src="/assets/avatars/${c.id}.jpg" alt="" width="48" height="48" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">
+            <div class="min-w-0 flex-1">
+              <div class="truncate font-semibold text-white">${e(c.name)}</div>
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <span class="tabular-nums">${c.id}</span>
+                ${c.rank ? `<span class="flex items-center gap-1 whitespace-nowrap">· ${medal}${e(c.rank)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="mt-4 grid grid-cols-4 gap-2 text-center text-[12px]">
+            <div><div class="text-lg font-bold tabular-nums text-white">${c.matches}</div><div class="h-label">matches</div></div>
+            <div><div class="text-lg font-bold tabular-nums text-farm">${c.botGames}</div><div class="h-label whitespace-nowrap">bot games</div></div>
+            <div><div class="text-lg font-bold tabular-nums text-radiant">${c.winrate ?? "—"}${c.winrate !== null ? "%" : ""}</div><div class="h-label">winrate</div></div>
+            <div><div class="text-lg font-bold tabular-nums text-white">${c.heroes}</div><div class="h-label">heroes</div></div>
+          </div>
+          <div class="mt-3 text-[11px] text-slate-500">${dr}${footer}</div>
+        </a>`;
+      }
+      fetch("/report-data/player_cards.json").then((r) => r.json()).then(({ cards }) => {
+        T.init({
+          tbody: document.getElementById("p-grid"),
+          search: document.getElementById("p-search"),
+          size: document.getElementById("p-size"),
+          count: document.getElementById("p-count"),
+          prev: document.getElementById("p-prev"),
+          next: document.getElementById("p-next"),
+          page: document.getElementById("p-page"),
+          rows: cards,
+          rowHtml: cardHtml,
+          emptyHtml: `<p class="text-[12px] text-slate-500">no players match</p>`,
+          searchOf: (c) => `${c.name} ${c.id}`.toLowerCase(),
+        });
+      });
+    })();
+  </script>
+
+</Base>

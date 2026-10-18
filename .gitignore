@@ -1,0 +1,42 @@
+# ---- secrets (live keys — never commit; see *.example templates) ----
+opendota.json
+session.json
+
+# ---- scraped data (kept locally, regenerates via the pipeline) ----
+# everything under data/ is ignored except the hand-curated exclusion list
+# (note: /data/* rather than /data/ — excluding the dir itself would make
+# the re-inclusions below ineffective). Includes the compressed raw-page
+# archive (data/archive/) and cached page assets (data/page-assets/).
+/data/*
+!/data/network/
+/data/network/*
+!/data/network/excluded.json
+
+# ---- generated site data (regenerates via `python3 build_data.py`) ----
+site/src/data/*.json
+site/public/report-data/
+
+# ---- downloaded assets (regenerates via `python3 scraper.py assets`) ----
+# avatar-fallback.svg is source and stays tracked; the rest is downloaded
+site/public/assets/avatars/
+site/public/assets/items/
+site/public/assets/heroes/
+site/public/assets/rank/
+
+# ---- build outputs ----
+site/dist/
+site/dist-deploy/
+site/logs/
+
+# ---- deps / caches ----
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+site/.astro/
+.DS_Store
+
+# ---- spreadsheet exports (regenerate via make_spreadsheets.py) ----
+/*.xlsx
+/players.csv
+/matches.csv

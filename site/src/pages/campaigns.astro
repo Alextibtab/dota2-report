@@ -1,0 +1,202 @@
+---
+import Base from "../layouts/Base.astro";
+import campaigns from "../data/campaigns.json";
+import PlayerTag from "../components/PlayerTag.astro";
+import DateRange from "../components/DateRange.astro";
+
+// the Monster Hunter event window (Nov 11 2025 – Feb 6 2026) marks the
+// treads era; attach the 100h analysis to the campaign overlapping it
+const EV_START = "2025-11-11";
+const EV_END = "2026-02-06";
+const list = campaigns.campaigns.slice().reverse();
+---
+<Base title="Campaigns" active="Campaigns">
+  <script is:inline src="/paged-table.js"></script>
+  <script is:inline>
+    window.__campaignTables = {
+      esc: window.__pagedTables.esc,
+      init: window.__pagedTables.init,
+      accountsRow(a) {
+        const name = a.name || String(a.account_id);
+        const e = window.__pagedTables.esc;
+        const arch = Math.max(0, (a.games || 0) - ((a.lobby_games ?? a.games) || 0));
+        const tag = arch > 0
+          ? ` <span class="text-slate-500" title="also includes archived bot-signature games inside this campaign's window">+${arch} archived</span>`
+          : "";
+        return `<tr>
+          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
+          <td class="tabular-nums text-farm font-semibold">${a.games}${tag}</td>
+          <td class="tabular-nums text-slate-400">${a.hours}h</td>
+        </tr>`;
+      },
+      matchesRow(m) {
+        const e = window.__pagedTables.esc;
+        return `<tr>
+          <td class="whitespace-nowrap text-slate-400 tabular-nums">${e((m.date || "").slice(0, 10))}</td>
+          <td class="whitespace-nowrap"><a href="/matches/${m.match_id}" class="tabular-nums">${m.match_id}</a></td>
+          <td class="text-slate-400">${e(m.region || "—")}</td>
+          <td class="text-slate-400">${e(m.mode || m.lobby || "—")}</td>
+          <td class="tabular-nums text-slate-400">${e(m.duration || "—")}</td>
+        </tr>`;
+      },
+    };
+  </script>
+  <section class="card mb-5">
+    <h1 class="font-display text-xl font-bold text-white">Botting campaigns</h1>
+    <p class="mt-1 max-w-3xl text-[13px] leading-relaxed text-slate-400">
+      Classified bot games grouped into campaigns: consecutive activity split at gaps
+      longer than a week. Each campaign shows a daily snapshot, every game, the accounts
+      involved and the playtime they accrued within the period.
+    </p>
+  </section>
+
+  {list.map((c) => {
+    const barW = Math.max(4, Math.min(34, Math.floor(1100 / c.daily.length)));
+    const labelEvery = Math.max(1, Math.ceil(52 / c.daily.length));
+    // scale each campaign against its own busiest day
+    const maxDay = Math.max(...c.daily.map((d) => d.lobbies), 1);
+    return (
+      <section class="card mb-5">
+        <div class="flex flex-wrap items-baseline gap-3">
+          <h2 class="font-display text-lg font-bold text-white">Campaign {c.id} — {c.label}</h2>
+          <DateRange a={c.first_day} b={c.last_day} />
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
+          <div><div class="stat-v text-farm">{c.lobbies}</div><div class="h-label">games</div></div>
+          <div><div class="stat-v">{c.accounts.length}</div><div class="h-label">accounts</div></div>
+          <div><div class="stat-v">{c.hours}h</div><div class="h-label" title="summed playtime across all participating accounts">player-hours</div></div>
+          <div><div class="stat-v">{c.anonymous_slots}</div><div class="h-label">anonymous slots</div></div>
+          <div><div class="stat-v">{c.daily.length}</div><div class="h-label">days spanned</div></div>
+        </div>
+
+        <h3 class="h-label mt-5 mb-3">Daily snapshot</h3>
+        <div class="flex h-28 items-end px-1">
+          {c.daily.map((d, i) => {
+            const h = Math.max(2, Math.round(100 * d.lobbies / maxDay));
+            const tipPos = i === 0 ? "left-0" : i >= c.daily.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
+            const inEvent = d.day >= EV_START && d.day <= EV_END;
+            return (
+              <div class="group relative shrink-0" style={`width:${barW}px;margin-right:${barW > 8 ? 1 : 0}px`}>
+                <div class="transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;background:${d.lobbies ? "#6cb6ff" : "#233047"};border-bottom:${inEvent ? "2px solid #e5c15a" : "none"}`}></div>
+                {i % labelEvery === 0 && (
+                  <div class="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-slate-500 transition-colors group-hover:text-slate-300">{d.day}</div>
+                )}
+                <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
+                  <span class="font-semibold text-white">{d.day}</span>
+                  <span class="text-slate-400"> · {d.lobbies} games</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <section class="mt-5">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="h-label">Accounts ({c.accounts.length})</h3>
+            <div class="flex items-center gap-2">
+              <input data-acc-search={c.id} type="search" placeholder="search…" autocomplete="off"
+                class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
+              <select data-acc-size={c.id} class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+                <option value="25">25</option><option value="50">50</option><option value="100">100</option>
+              </select>
+            </div>
+          </div>
+          <div class="max-h-[560px] overflow-auto">
+            <table class="data table-fixed w-full">
+              <colgroup><col class="w-[78%]" /><col class="w-[10%]" /><col class="w-[12%]" /></colgroup>
+              <thead><tr><th>Player</th><th>Games</th><th>Hours</th></tr></thead>
+              <tbody data-acc-tbody={c.id}></tbody>
+            </table>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+            <span data-acc-count={c.id}></span>
+            <div class="flex items-center gap-2">
+              <button data-acc-prev={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+              <span data-acc-page={c.id}></span>
+              <button data-acc-next={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="mt-5">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="h-label">Matches ({c.matches.length})</h3>
+            <div class="flex items-center gap-2">
+              <input data-mat-search={c.id} type="search" placeholder="search…" autocomplete="off"
+                class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
+              <select data-mat-size={c.id} class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+                <option value="25">25</option><option value="50">50</option><option value="100">100</option>
+              </select>
+            </div>
+          </div>
+          <div class="max-h-[560px] overflow-auto">
+            <table class="data">
+              <thead><tr><th>Date</th><th>Match</th><th>Region</th><th>Mode</th><th>Duration</th></tr></thead>
+              <tbody data-mat-tbody={c.id}></tbody>
+            </table>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+            <span data-mat-count={c.id}></span>
+            <div class="flex items-center gap-2">
+              <button data-mat-prev={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+              <span data-mat-page={c.id}></span>
+              <button data-mat-next={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+            </div>
+          </div>
+        </section>
+      </section>
+    );
+  })}
+  <script is:inline>
+    (function () {
+      const T = window.__pagedTables;
+      const e = T.esc;
+      const accountsRow = (a) => {
+        const name = a.name || String(a.account_id);
+        return `<tr>
+          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
+          <td class="tabular-nums text-farm font-semibold">${a.games}</td>
+          <td class="tabular-nums text-slate-400">${a.hours}h</td>
+        </tr>`;
+      };
+      const matchesRow = (m) => `<tr>
+          <td class="whitespace-nowrap text-slate-400 tabular-nums">${e((m.date || "").slice(0, 10))}</td>
+          <td class="whitespace-nowrap"><a href="/matches/${m.match_id}" class="tabular-nums">${m.match_id}</a></td>
+          <td class="text-slate-400">${e(m.region || "—")}</td>
+          <td class="text-slate-400">${e(m.mode || m.lobby || "—")}</td>
+          <td class="tabular-nums text-slate-400">${e(m.duration || "—")}</td>
+        </tr>`;
+      fetch("/report-data/campaigns.json").then((r) => r.json()).then(({ campaigns }) => {
+        for (const c of campaigns) {
+          const cid = String(c.id);
+          const acc = {
+            tbody: document.querySelector(`[data-acc-tbody="${cid}"]`),
+            search: document.querySelector(`[data-acc-search="${cid}"]`),
+            size: document.querySelector(`[data-acc-size="${cid}"]`),
+            count: document.querySelector(`[data-acc-count="${cid}"]`),
+            prev: document.querySelector(`[data-acc-prev="${cid}"]`),
+            next: document.querySelector(`[data-acc-next="${cid}"]`),
+            page: document.querySelector(`[data-acc-page="${cid}"]`),
+            rows: c.accounts,
+            rowHtml: accountsRow,
+            searchOf: (a) => `${a.name || a.account_id} ${a.account_id}`.toLowerCase(),
+          };
+          if (acc.tbody) T.init(acc);
+          const mat = {
+            tbody: document.querySelector(`[data-mat-tbody="${cid}"]`),
+            search: document.querySelector(`[data-mat-search="${cid}"]`),
+            size: document.querySelector(`[data-mat-size="${cid}"]`),
+            count: document.querySelector(`[data-mat-count="${cid}"]`),
+            prev: document.querySelector(`[data-mat-prev="${cid}"]`),
+            next: document.querySelector(`[data-mat-next="${cid}"]`),
+            page: document.querySelector(`[data-mat-page="${cid}"]`),
+            rows: c.matches,
+            rowHtml: matchesRow,
+            searchOf: (m) => `${m.match_id} ${m.region || ""} ${m.mode || m.lobby || ""} ${m.date || ""}`.toLowerCase(),
+          };
+          if (mat.tbody) T.init(mat);
+        }
+      });
+    })();
+  </script>
+</Base>

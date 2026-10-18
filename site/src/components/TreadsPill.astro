@@ -1,0 +1,14 @@
+---
+interface Props {
+  treads: number;
+}
+const { treads } = Astro.props;
+const cls =
+  treads >= 5 ? "bg-farm/25 text-farm" :
+  treads >= 2 ? "bg-gold/20 text-gold" :
+  treads === 1 ? "bg-slate-600/30 text-slate-300" :
+  "bg-radiant/15 text-radiant";
+---
+<span class={`inline-flex min-w-6 justify-center px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${cls}`}>
+  {treads}×
+</span>

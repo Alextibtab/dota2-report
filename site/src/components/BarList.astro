@@ -1,0 +1,41 @@
+---
+interface Row {
+  label?: string;
+  value: number;
+  right?: string;
+  color?: string;
+  icons?: string[];
+  icon_titles?: string[];
+}
+interface Props {
+  rows: Row[];
+  max?: number;
+}
+const { rows, max } = Astro.props;
+const cap = max ?? Math.max(...rows.map((r) => r.value), 1);
+---
+<div class="space-y-2.5">
+  {rows.map((r) => (
+    <div>
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <div class="flex min-h-[18px] flex-wrap items-center gap-1">
+          {r.icons?.map((s, i) => (
+            s === "__blank" ? (
+              <span class="inline-block h-6 w-6 bg-panel2 border border-edge" title="empty build" />
+            ) : (
+              // absolute paths (starting with "/") are used verbatim (e.g. rank
+              // medals); bare slugs resolve to item icons
+              <img src={s.startsWith("/") ? s : `/assets/items/${s}.jpg`} width="24" height="24" loading="lazy"
+                class="icon-item" title={r.icon_titles?.[i] ?? s} alt="" />
+            )
+          ))}
+          {r.label && <span class="text-[12px]">{r.label}</span>}
+        </div>
+        <span class="text-[12px] text-slate-400 tabular-nums">{r.right ?? r.value}</span>
+      </div>
+      <div class="h-2 overflow-hidden bg-panel2">
+        <div class="h-full" style={`width:${Math.round(100 * r.value / cap)}%;min-width:${r.value > 0 ? 2 : 0}px;background:${r.color ?? "#6cb6ff"}`} />
+      </div>
+    </div>
+  ))}
+</div>

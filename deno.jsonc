@@ -1,0 +1,13 @@
+{
+  "workspace": ["site"],
+  "nodeModulesDir": "auto",
+  "tasks": {
+    "dev": "deno task --config site/deno.json dev",
+    "build": "deno task --config site/deno.json build"
+  },
+  "deploy": {
+    "org": "alextibtab",
+    "app": "account-tracking"
+  }
+}
+

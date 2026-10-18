@@ -1,0 +1,10 @@
+{
+  "comment": "Manually reviewed accounts removed from the report. Account ids listed here are filtered from the registry, evidence aggregation and scraping sweeps. Reviewed non-bot: plays repetitive builds but no network behaviour (opponents in their matches are ordinary players, no bot-lobby structure).",
+  "accounts": [
+    {
+      "account_id": 150962357,
+      "name": "こいびとみまん",
+      "reason": "manual review: genuinely bad player with repeated builds, no bot behaviour seen in match reviews"
+    }
+  ]
+}

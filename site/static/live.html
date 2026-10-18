@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live jobs · Smurf Report</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>/*__TAILWIND__*/
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.3 } }
+  .dot { display:inline-block; width:8px; height:8px; margin-right:6px; background:var(--color-gold); animation:pulse 1.2s infinite; }
+</style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+<header class="sticky top-0 z-20 border-b border-edge/60 bg-abyss/85 backdrop-blur">
+  <div class="mx-auto flex max-w-7xl items-center gap-6 px-6 py-3">
+    <a href="/" class="group flex items-baseline gap-2 no-underline">
+      <span class="font-display text-xl font-bold tracking-wide text-white transition-colors group-hover:text-sky-200">SMURF<span class="text-farm transition-colors group-hover:text-farm/80">REPORT</span></span>
+    </a>
+    <nav class="ml-auto flex gap-1">
+      <a href="/" class="relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 text-slate-400 hover:bg-panel2/70 hover:text-white">Overview</a>
+      <a href="/stacks" class="relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 text-slate-400 hover:bg-panel2/70 hover:text-white">Stacks</a>
+      <a href="/players" class="relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 text-slate-400 hover:bg-panel2/70 hover:text-white">Players</a>
+      <a href="/campaigns" class="relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 text-slate-400 hover:bg-panel2/70 hover:text-white">Campaigns</a>
+      <a href="/live" class="relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 font-semibold text-white">
+        Live<span class="absolute inset-x-2 -bottom-[13px] h-0.5 bg-accent"></span>
+      </a>
+    </nav>
+  </div>
+</header>
+<main class="mx-auto max-w-7xl px-6 py-8">
+  <h1 class="font-display text-2xl font-bold text-white">Scraper control &amp; live monitor</h1>
+
+  <div class="mt-5 grid gap-4 md:grid-cols-2">
+    <div class="card">
+      <h2 class="h-label mb-2 text-white">Full profile archive</h2>
+      <p class="desc">Archives one player's entire Dotabuff presence: overview, <b>every match-list page</b>
+        (up to 2,500 games, ~50 per page), plus records, heroes, items, trends, scenarios, achievements
+        and activity tabs. Raw HTML + parsed JSON are stored permanently, so the data survives even if
+        the account goes private. Re-running is safe — existing matches are merged, never lost.</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <input type="number" id="id-full" placeholder="account id" title="Dotabuff account id, e.g. 811754290"
+          class="border border-edge bg-panel2 px-2.5 py-1.5 text-[13px] text-slate-100 tabular-nums outline-none focus:border-accent">
+        <button class="btn btn-primary" data-launch="full" data-need-id="id-full">Archive profile</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="h-label mb-2 text-white">Deep scrape + OpenDota enrich</h2>
+      <p class="desc">Runs against an <b>already-archived</b> player. Walks each of their bot-signature
+        matches (treads-stacking, drum/blink kits, empty builds) and recovers the <b>entire 10-player lobby</b> with end-game
+        builds, then submits every lobby to OpenDota for replay parsing — which reveals the real
+        account ids of hidden profiles and the <b>party stacks</b> (5v5 verification).</p>
+      <ul class="mb-3 mt-2 space-y-0.5 text-[11.5px] text-slate-400">
+        <li class="pl-4 relative before:absolute before:left-0 before:text-accent before:content-['›']">scrape their bot-signature match pages (resume-safe)</li>
+        <li class="pl-4 relative before:absolute before:left-0 before:text-accent before:content-['›']">submit parse jobs to OpenDota + poll until parsed</li>
+        <li class="pl-4 relative before:absolute before:left-0 before:text-accent before:content-['›']">rebuild network dataset + site</li>
+      </ul>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <input type="number" id="id-deep" placeholder="account id"
+          class="border border-edge bg-panel2 px-2.5 py-1.5 text-[13px] text-slate-100 tabular-nums outline-none focus:border-accent">
+        <button class="btn btn-primary" data-launch="deep" data-need-id="id-deep">Deep scrape + enrich</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="h-label mb-2 text-white">Rebuild dataset + site</h2>
+      <p class="desc">Regenerates the JSON the report is built from (profile stats, network, party
+        verification) and re-renders every page. Runs automatically after every successful job, but
+        you can force it here — e.g. after OpenDota parses finish on their own.</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <button class="btn btn-ghost" data-launch="rebuild">Rebuild now</button>
+      </div>
+    </div>
+  </div>
+
+  <h1 class="font-display mt-8 text-2xl font-bold text-white">Job queue</h1>
+  <div id="jobs" class="mt-4"></div>
+  <div id="api-note" class="note mt-4 hidden text-[12px] text-slate-400">
+    The job API isn't reachable — this page only works while the local server is running
+    (<code class="text-slate-300">cd site &amp;&amp; deno task serve</code>).
+  </div>
+</main>
+<script>
+const fmtDur = (ms) => {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + "s";
+  return Math.floor(s / 60) + "m " + (s % 60) + "s";
+};
+const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+function progressHtml(j) {
+  const p = j.progress;
+  if (!p || j.status === "cancelled" || j.status === "failed") return "";
+  const bits = [];
+  let bar = "";
+  const phase = p.phase ? p.phase.replace(/-/g, " ") : "";
+  if (p.total && p.done !== undefined) {
+    const pc = Math.min(100, Math.round(100 * p.done / p.total));
+    bar = `<div class="h-2 overflow-hidden bg-panel2"><div class="${p.phase === "deep-matches" ? "" : ""}h-full" style="width:${pc}%;background:${p.phase === "deep-matches" ? "var(--color-farm)" : "var(--color-accent)"}"></div></div>`;
+    bits.push(kpi(`${p.done}/${p.total}`, phase));
+    if (p.fetched !== undefined) bits.push(kpi(p.fetched, "fetched"));
+    if (p.skipped !== undefined) bits.push(kpi(p.skipped, "skipped"));
+    if (p.submitted !== undefined) bits.push(kpi(p.submitted, "submitted"));
+  }
+  if (p.pages_done !== undefined) {
+    bits.push(kpi(p.pages_done, "pages"));
+    const m = p.matches_collected ?? p.total_matches;
+    if (m !== undefined) bits.push(kpi(m, "matches"));
+  }
+  if (p.saved_total !== undefined) bits.push(kpi(p.saved_total, "parsed+saved"));
+  if (p.pending !== undefined) bits.push(kpi(p.pending, "pending parses"));
+  if (p.current_name || p.current) {
+    bits.push(`<div><div class="text-[13px] font-bold text-white max-w-[220px] truncate">${esc(p.current_name || p.current)}</div><div class="h-label">current</div></div>`);
+  }
+  if (!bits.length) return "";
+  return `<div class="mt-3 flex flex-wrap gap-7">${bits.join("")}</div>${bar}<div class="mt-1 text-[11px] text-gold">${esc(phase)}</div>`;
+}
+const kpi = (v, l) => `<div><div class="text-lg font-bold tabular-nums text-white">${v}</div><div class="h-label">${esc(l)}</div></div>`;
+
+function render(d) {
+  document.getElementById("jobs").innerHTML = d.jobs.map((j) => {
+    const dur = j.started ? (j.finished ? fmtDur(j.finished - j.started) : fmtDur(Date.now() - j.started)) : "";
+    const canCancel = j.status === "running" || j.status === "queued";
+    const tail = j.tail
+      ? `<pre class="mt-3 max-h-[130px] overflow-auto border border-edge/70 bg-panel2 p-2 text-[11px] text-slate-400 whitespace-pre-wrap">${j.tail.split("\n").slice(-8).map(esc).join("\n")}</pre>`
+      : "";
+    const badge = j.type === "full" || j.type === "deep"
+      ? `<span class="pill pill-farm">long job</span>` : "";
+    const statusColor = j.status === "running" ? "text-gold" : j.status === "done" ? "text-radiant"
+      : j.status === "failed" || j.status === "cancelled" ? "text-dire" : "text-slate-400";
+    return `<div class="card mb-4">
+      <div class="flex flex-wrap items-baseline gap-2.5">
+        <span class="status ${statusColor} font-bold uppercase text-[11px] tracking-widest">${j.status}</span>
+        <span class="text-[13px] text-slate-200">${esc(j.label)}${badge}</span>
+        <span class="text-[11px] text-slate-500">${dur}</span>
+        ${canCancel ? `<button class="btn btn-ghost ml-auto" onclick="cancelJob(${j.id})">cancel</button>` : ""}
+      </div>
+      ${progressHtml(j)}
+      ${tail}
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-launch]").forEach((b) => (b.disabled = d.busy));
+}
+
+async function launch(type, inputId, opts) {
+  const body = { type, ...(opts || {}) };
+  if (inputId) {
+    const el = document.getElementById(inputId);
+    const v = Number(el.value);
+    if (!v) { el.focus(); return; }
+    body.account_id = v;
+  }
+  const r = await fetch("/api/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    alert(e.error || "failed to queue job");
+  }
+  refresh();
+}
+
+document.querySelectorAll("[data-launch]").forEach((b) =>
+  b.addEventListener("click", () => launch(b.dataset.launch, b.dataset.needId, b.dataset.opts ? JSON.parse(b.dataset.opts) : undefined)));
+
+async function cancelJob(id) {
+  await fetch(`/api/jobs/${id}/cancel`, { method: "POST" });
+  refresh();
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/jobs");
+    document.getElementById("api-note").style.display = "none";
+    render(await r.json());
+  } catch {
+    document.getElementById("api-note").style.display = "block";
+  }
+}
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body></html>

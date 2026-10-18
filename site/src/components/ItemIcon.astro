@@ -1,0 +1,24 @@
+---
+interface Props {
+  slug: string;
+  name?: string;
+  size?: number;
+  class?: string;
+}
+const { slug, name, size = 28, class: cls = "" } = Astro.props;
+// recipe slugs (e.g. recipe-yasha) have no icons on dotabuff's CDN;
+// render the finished item's icon instead
+const isRecipe = slug.startsWith("recipe-");
+const icon = isRecipe ? slug.slice(7) : slug;
+const title = isRecipe ? `Recipe: ${name ?? slug}` : (name ?? slug);
+---
+<img
+  src={`/assets/items/${icon}.jpg`}
+  alt={title}
+  title={title}
+  width={size}
+  height={size}
+  loading="lazy"
+  class={`icon-item ${cls}`}
+  onerror={`this.onerror=null;this.src='/assets/items/unknown.jpg'`}
+/>

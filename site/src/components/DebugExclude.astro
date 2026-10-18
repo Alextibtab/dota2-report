@@ -1,0 +1,66 @@
+---
+// Debug-only exclude button. Posts the current page's id to the local report
+// server's /api/review (data/network/review.json) and lets it queue a
+// rebuild, so the entity vanishes from the next build. The button only shows
+// when the site is served by the local report server (which exposes /api) —
+// on the deployed static host it stays hidden.
+interface Props {
+  kind: "player" | "match" | "build";
+  id: string | number;
+}
+const { kind, id } = Astro.props;
+const noun = kind === "player" ? "player" : kind === "match" ? "match" : "build";
+---
+<button
+  type="button"
+  data-debug-exclude
+  data-kind={kind}
+  data-id={String(id)}
+  data-noun={noun}
+  hidden
+  class="border border-red-900/50 bg-abyss px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-red-700 hover:text-red-400 disabled:opacity-40"
+  title={`debug: exclude this ${noun} from the report (queues a rebuild)`}
+>exclude {noun}</button>
+
+<script is:inline>
+  (function () {
+    const btns = [...document.querySelectorAll("[data-debug-exclude]")];
+    if (!btns.length) return;
+    // only show when served by the local report server (/api/jobs exists);
+    // on the static host this request fails and the buttons stay hidden
+    fetch("/api/jobs")
+      .then((r) => { if (r.ok) btns.forEach((b) => (b.hidden = false)); })
+      .catch(() => { /* static host — leave hidden */ });
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const { kind, id, noun } = btn.dataset;
+        if (!confirm(`Exclude ${noun} ${id} from the report? A rebuild will be queued.`)) return;
+        const body =
+          kind === "player" ? { players: [id] } :
+          kind === "match" ? { matches: [id] } :
+          { builds: [id] };
+        btn.disabled = true;
+        btn.textContent = "excluding…";
+        fetch("/api/review", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+          .then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) {
+              btn.textContent = "failed ✗";
+              btn.disabled = false;
+              return;
+            }
+            btn.textContent = "excluded ✓";
+            if (j.rebuild) btn.title = `rebuild job #${j.rebuild.id} queued`;
+          })
+          .catch(() => {
+            btn.textContent = "failed ✗";
+            btn.disabled = false;
+          });
+      });
+    });
+  })();
+</script>

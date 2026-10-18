@@ -1,0 +1,8 @@
+{
+  "user_agent": "Mozilla/5.0 (copy via: python3 scraper.py session --from-curl \"...\")",
+  "cookies": {
+    "cf_clearance": "...",
+    "_player_token": "...",
+    "_player_id": "..."
+  }
+}
