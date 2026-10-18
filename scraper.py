@@ -15,11 +15,14 @@ Usage:
   python3 scraper.py network 811754290 [--min-games N]         # collate lobby players
   python3 scraper.py scrape-network 811754290 [--limit N]      # scrape collated players
   python3 scraper.py assets                                    # download item/hero icons
+  python3 scraper.py avatars                                   # fill missing profile avatars (steam/opendota fallback)
+  python3 scraper.py auto --seed 811754290 --rounds 3          # continuous expand loop
 """
 
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -979,6 +982,169 @@ def cmd_assets(args):
     print(f"assets in {dest}")
 
 
+# ----------------------------------------------------------------- avatars ---
+
+STEAM_DEFAULT_AVATAR = "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"  # placeholder hash
+AVATARS_DIR = ROOT / "site" / "public" / "assets" / "avatars"
+
+_avatar_tls = threading.local()
+_avatar_rate_lock = threading.Lock()
+_avatar_last = 0.0
+_avatar_spacing = 0.25  # global spacing between Steam Community lookups
+_od_avatar_lock = threading.Lock()
+_od_avatar_last = 0.0
+
+
+def _avatar_session():
+    """Thread-local curl_cffi session: reuse TLS connections across lookups."""
+    s = getattr(_avatar_tls, "session", None)
+    if s is None:
+        from curl_cffi import requests as cr
+        s = cr.Session(impersonate="chrome")
+        _avatar_tls.session = s
+    return s
+
+
+def _steam_wait():
+    global _avatar_last
+    with _avatar_rate_lock:
+        wait = _avatar_spacing - (time.monotonic() - _avatar_last)
+        if wait > 0:
+            time.sleep(wait)
+        _avatar_last = time.monotonic()
+
+
+def steam_avatar_url(account_id: int) -> str | None:
+    """Steam community XML (public, no key) -> avatar full-size URL."""
+    sid = 76561197960265728 + account_id
+    url = f"https://steamcommunity.com/profiles/{sid}/?xml=1"
+    _steam_wait()
+    try:
+        r = _avatar_session().get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code == 429:
+            time.sleep(5)
+            _steam_wait()
+            r = _avatar_session().get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+    except Exception:
+        return None
+    if r.status_code != 200:
+        return None
+    m = re.search(r"<avatarFull><!\[CDATA\[(.*?)\]\]></avatarFull>", r.text)
+    if not m:
+        return ""  # Steam answered, but this profile has no avatar at all
+    u = m.group(1).strip()
+    if not u or STEAM_DEFAULT_AVATAR in u:
+        return ""  # default silhouette: treat as "no avatar"
+    return u
+
+
+def opendota_avatar_url(account_id: int) -> str | None:
+    """OpenDota player profile -> avatar URL, serialized to respect 60/min."""
+    global _od_avatar_last
+    with _od_avatar_lock:
+        wait = 1.05 - (time.monotonic() - _od_avatar_last)
+        if wait > 0:
+            time.sleep(wait)
+        _od_avatar_last = time.monotonic()
+        d = od_fetch(f"/players/{account_id}")
+    if not d:
+        return None
+    p = d.get("profile") or {}
+    for key in ("avatarfull", "avatarmedium", "avatar"):
+        u = p.get(key)
+        if u and STEAM_DEFAULT_AVATAR not in u:
+            return u
+    return None
+
+
+def download_avatar(url: str | None) -> bytes | None:
+    """GET an avatar URL, accepting only real image bytes (not HTML errors)."""
+    if not url:
+        return None
+    try:
+        r = _avatar_session().get(url, timeout=30)
+    except Exception:
+        return None
+    if r.status_code != 200:
+        return None
+    data = r.content
+    is_image = (
+        data[:3] == b"\xff\xd8\xff"              # jpeg
+        or data[:4] == b"\x89PNG"                  # png
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
+    return data if is_image and len(data) > 200 else None
+
+
+def _fetch_avatar(aid: int, pdir: Path) -> str | None:
+    """One profile: dotabuff overview -> steam xml -> opendota. Returns source."""
+    url = None
+    ovf = pdir / "parsed" / "overview.json"
+    if ovf.exists():
+        try:
+            url = (json.loads(ovf.read_text()) or {}).get("avatar_url")
+        except (OSError, json.JSONDecodeError):
+            pass
+    data = download_avatar(url)
+    source = "dotabuff"
+    if not data:
+        steam = steam_avatar_url(aid)
+        if steam == "":
+            # Steam replied and has no avatar for this profile; OpenDota would
+            # only serve the same default silhouette, so don't spend a call.
+            return None
+        data = download_avatar(steam)
+        source = "steam"
+    if not data:
+        data = download_avatar(opendota_avatar_url(aid))
+        source = "opendota"
+    if not data:
+        return None
+    (AVATARS_DIR / f"{aid}.jpg").write_bytes(data)
+    return source
+
+
+def cmd_avatars(args):
+    """Fill in missing profile avatars: dotabuff overview -> Steam XML -> OpenDota."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    global _avatar_spacing
+    _avatar_spacing = max(0.05, args.delay)
+    AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+    todo = []
+    for pdir in sorted((ROOT / "data" / "players").iterdir()):
+        if not pdir.is_dir() or not pdir.name.isdigit():
+            continue
+        fp = AVATARS_DIR / f"{pdir.name}.jpg"
+        if fp.exists() and not args.refresh:
+            continue
+        todo.append((int(pdir.name), pdir))
+    if args.limit:
+        todo = todo[: args.limit]
+    total = len(todo)
+    print(f"{total} profiles need an avatar", flush=True)
+
+    got = {"dotabuff": 0, "steam": 0, "opendota": 0, "failed": 0}
+    report_progress(phase="avatars", done=0, total=total)
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
+        for i, source in enumerate(ex.map(lambda t: _fetch_avatar(*t), todo), 1):
+            if source:
+                got[source] += 1
+            else:
+                got["failed"] += 1
+            if i % 100 == 0 or i == total:
+                print(
+                    f"  {i}/{total}  steam {got['steam']}  dotabuff {got['dotabuff']}  "
+                    f"opendota {got['opendota']}  not found {got['failed']}",
+                    flush=True,
+                )
+                report_progress(phase="avatars", done=i, total=total, **got)
+    saved = got["steam"] + got["dotabuff"] + got["opendota"]
+    have = len(list(AVATARS_DIR.glob("*.jpg")))
+    print(f"avatars done: +{saved} saved (steam {got['steam']}, dotabuff {got['dotabuff']}, "
+          f"opendota {got['opendota']}), {got['failed']} not found; {have} files total")
+
+
 # --------------------------------------------------------------------- auto ---
 
 DEEP_DONE_FILE = ROOT / "data" / "network" / "deep_done.json"
@@ -1128,6 +1294,13 @@ def main():
     sn.set_defaults(fn=cmd_scrape_network)
 
     sub.add_parser("assets", help="download item/hero icons for the site").set_defaults(fn=cmd_assets)
+
+    av = sub.add_parser("avatars", help="fill in missing profile avatars (dotabuff -> steam -> opendota)")
+    av.add_argument("--refresh", action="store_true", help="re-download avatars that already exist")
+    av.add_argument("--limit", type=int, default=0, help="only check N profiles")
+    av.add_argument("--workers", type=int, default=3, help="parallel lookups (default 3)")
+    av.add_argument("--delay", type=float, default=0.25, help="spacing between Steam lookups (seconds)")
+    av.set_defaults(fn=cmd_avatars)
 
     od = sub.add_parser("opendota", help="OpenDota enrichment: account ids + party sizes")
     od.add_argument("player_id", type=int)

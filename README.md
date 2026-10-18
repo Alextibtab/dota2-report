@@ -54,6 +54,9 @@ python3 scraper.py anon-reparse
 
 # 8. download item/hero icons, avatars, rank medals into site/public
 python3 scraper.py assets
+#    fill avatar gaps the overview scrape could not cover (Steam XML -> OpenDota);
+#    resumable, skips files that already exist:
+python3 scraper.py avatars
 
 # 9. build the report site
 python3 build_data.py        # scraped data -> site/src/data/*.json

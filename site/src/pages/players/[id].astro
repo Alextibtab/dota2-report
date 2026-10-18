@@ -186,8 +186,8 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
         </div>
         {o.aliases.length ? <div class="mt-1 text-[12px] text-ink-3">aliases: {o.aliases.map((a) => a.alias).join(", ")}</div> : null}
         <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
-          <a href={`https://www.dotabuff.com/players/${p.account_id}`} target="_blank" rel="noopener">dotabuff ↗</a>
           <a href={`https://steamcommunity.com/profiles/[U:1:${p.account_id}]`} target="_blank" rel="noopener">steam ↗</a>
+          <a href={`https://www.dotabuff.com/players/${p.account_id}`} target="_blank" rel="noopener">dotabuff ↗</a>
           <a href={`https://www.opendota.com/players/${p.account_id}`} target="_blank" rel="noopener">opendota ↗</a>
           <ScanButton id={p.account_id} />
           <DebugExclude kind="player" id={p.account_id} />
