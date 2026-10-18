@@ -1,8 +1,8 @@
 # Dota 2 Smurf / Hour-Farm Investigation
 
 Scrapes Dotabuff (and enriches via OpenDota) to document organised
-"Power Treads stacking" hour-farming lobbies in US West, and renders a
-static Astro + Tailwind report site.
+"Power Treads stacking" hour-farming lobbies across several regions
+(predominantly US West), and renders a static Astro + Tailwind report site.
 
 ## The finding (seed account 811754290, "спасибо папику за")
 
