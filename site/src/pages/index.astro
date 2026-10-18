@@ -68,7 +68,7 @@ const rankRows = pctRows(rankSrc.map((r: any) => ({
   value: r.accounts,
   icons: MEDAL_ICON[r.label] ? [MEDAL_ICON[r.label]] : [],
   icon_titles: MEDAL_ICON[r.label] ? [r.label] : [],
-  color: "var(--color-ink)",
+  color: "var(--color-signal)",
 })), rankTotal);
 
 const heroBuilds = (bh.rows as any[]).slice(0, 6);
@@ -206,9 +206,9 @@ const topAccounts = network.players.slice(0, 12);
         ? `<span class="slot" style="width:26px;height:19px"><img src="/assets/items/${e(sl)}.jpg" loading="lazy" alt="" title="${e(sl)}" onerror="this.style.display='none'"></span>`
         : `<span class="slot slot--empty" style="width:26px;height:19px"></span>`;
     function rowHtml(r) {
-      const icons = r.items.length
-        ? r.items.map(slot).join("")
-        : Array.from({ length: 6 }, () => slot("")).join("");
+      // always show six inventory slots so counts and bars line up across rows
+      const cells = [...(r.items || []), ...Array(Math.max(0, 6 - (r.items || []).length)).fill("")];
+      const icons = cells.map(slot).join("");
       const single = r.count === 1 && r.single_match;
       const href = single
         ? (r.single_scraped ? `/matches/${r.single_match}` : `https://www.opendota.com/matches/${r.single_match}`)
@@ -219,7 +219,7 @@ const topAccounts = network.players.slice(0, 12);
       const pct = (100 * r.count) / (total || 1);
       const pctLabel = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
       return `<div class="flex items-center gap-4 border-b border-rule py-[7px]">
-        <span class="flex flex-none gap-[3px]">${icons}</span>
+        <span class="flex w-[171px] flex-none gap-[3px]">${icons}</span>
         <a href="${href}" class="tnum w-[96px] flex-none text-[13px] font-bold no-underline hover:text-signal-ink" title="${e(title)}">${r.count.toLocaleString("en-US")}</a>
         <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="an-bar" style="display:block;height:100%;background:var(--color-signal);width:${pct.toFixed(2)}%"></span></span>
         <span class="tnum w-[56px] flex-none text-right text-[11.5px] text-ink-3">${pctLabel}%</span>

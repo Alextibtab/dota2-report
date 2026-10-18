@@ -18,8 +18,8 @@ const cap = max ?? Math.max(...rows.map((r) => r.value), 1);
 <div class="space-y-3" data-anim="bars">
   {rows.map((r, i) => (
     <div>
-      <div class="mb-1.5 flex items-baseline justify-between gap-3">
-        <div class="flex min-h-[20px] flex-wrap items-center gap-1">
+      <div class="mb-1.5 flex h-6 items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-1">
           {r.icons?.map((s, k) => (
             s === "__blank" ? (
               <ItemIcon empty size={24} />
