@@ -13,24 +13,24 @@ const singles = Array.from({ length: stacksStats.stats.singles });
       function memberRow(m) {
         const isId = /^\d+$/.test(String(m));
         if (!isId) {
-          return `<div class="flex items-center gap-1.5 text-slate-400" title="anonymous account (match data hidden)"><span class="inline-flex items-center justify-center bg-slate-600/40 text-[9px] font-bold text-slate-300" style="width:20px;height:20px">?</span><span class="italic max-w-[160px] truncate">${esc(m)}</span></div>`;
+          return `<div class="flex items-center gap-1.5 text-ink-3" title="anonymous account (match data hidden)"><span class="inline-flex items-center justify-center bg-slate-600/40 text-[9px] font-bold text-slate-300" style="width:20px;height:20px">?</span><span class="max-w-[160px] truncate text-[12.5px] italic">${esc(m)}</span></div>`;
         }
         const info = (window.__stackMemberInfo || {})[String(m)];
         const avatar = `<img src="/assets/avatars/${m}.jpg" width="20" height="20" loading="lazy" class="bg-panel2 object-cover grayscale" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">`;
         if (info && info.dossier) {
-          return `<div class="min-w-0"><a href="/players/${m}" class="inline-flex items-center gap-1.5 min-w-0 no-underline">${avatar}<span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${esc(info.name || m)}</span></a></div>`;
+          return `<div class="flex min-w-0"><a href="/players/${m}" class="flex min-w-0 items-center gap-1.5 no-underline">${avatar}<span class="max-w-[160px] truncate text-[12.5px] text-slate-200 transition-colors hover:text-white">${esc(info.name || m)}</span></a></div>`;
         }
         if (info) {
-          return `<div class="flex items-center gap-1.5 min-w-0 text-slate-400" title="involved — profile pending archive">${avatar}<span class="max-w-[160px] truncate">${esc(info.name || m)}</span></div>`;
+          return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="involved — profile pending archive">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(info.name || m)}</span></div>`;
         }
-        return `<div class="flex items-center gap-1.5 min-w-0 text-slate-400" title="no bot-game evidence">${avatar}<span class="max-w-[160px] truncate">${esc(m)}</span></div>`;
+        return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="no bot-game evidence">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(m)}</span></div>`;
       }
       function stackCard(g) {
         const badge = g.verified
           ? `<span class="pill pill-farm ml-1 align-middle" title="party structure from OpenDota replay parsing">verified party</span>`
           : `<span class="pill pill-neutral ml-1 align-middle" title="party structure inferred from same-team grouping — the replay no longer exists">same team (unverified)</span>`;
         const members = g.members.map(memberRow).join("");
-        return `<div class="border border-rule bg-sheet p-3">
+        return `<div class="flex h-full flex-col border border-rule bg-sheet p-3">
           <div class="mb-2 flex items-center justify-between gap-2">
             <span class="whitespace-nowrap text-[12px] font-semibold text-ink">${g.matches} game${g.matches === 1 ? "" : "s"}${badge}</span>
             <span class="tnum whitespace-nowrap text-[11px] text-ink-3">${esc((g.first || "").slice(0, 10))} → ${esc((g.last || "").slice(0, 10))}</span>
@@ -66,7 +66,7 @@ const singles = Array.from({ length: stacksStats.stats.singles });
         </select>
       </div>
     </div>
-    <div id="rec-grid" class="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+    <div id="rec-grid" class="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
     <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
       <span id="rec-count"></span>
       <div class="flex items-center gap-2">
@@ -88,7 +88,7 @@ const singles = Array.from({ length: stacksStats.stats.singles });
         </select>
       </div>
     </div>
-    <div id="sing-grid" class="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+    <div id="sing-grid" class="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
     <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
       <span id="sing-count"></span>
       <div class="flex items-center gap-2">
