@@ -20,6 +20,15 @@ const partyLabel = (p) => {
   if (p.party_id === null || p.party_id === undefined) return null;
   return size === 5 ? "5-stack" : size === 1 ? "solo" : `${size}-stack`;
 };
+// parties can be replay-parsed (party_id from OpenDota) or inferred from
+// same-team grouping when the replay no longer exists — label accordingly
+const parsedParties = m.parties.filter((p) => p.party_id !== null && p.party_id !== undefined).length;
+const partySource =
+  parsedParties === 0
+    ? "inferred from same-team grouping — replay expired"
+    : parsedParties === m.parties.length
+      ? "OpenDota"
+      : "OpenDota, partly inferred";
 const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold text-plate-ink-2";
 ---
 <Base title={`Match ${m.match_id}`}>
@@ -47,7 +56,7 @@ const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold t
     </div>
     {m.parties.length > 0 && (
       <p class="mt-3 text-[12px] text-plate-ink-2">
-        Party composition (OpenDota): {m.parties.map((p) => `${p.faction === "radiant" ? "Radiant" : "Dire"} ${partyLabel(p)}`).join(" vs ")}
+        Party composition ({partySource}): {m.parties.map((p) => `${p.faction === "radiant" ? "Radiant" : "Dire"} ${partyLabel(p)}`).join(" vs ")}
       </p>
     )}
   </section>

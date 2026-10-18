@@ -44,7 +44,7 @@ const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
         meta.push(`<span class="tnum">${c.id}</span>`);
         if (c.rank) meta.push(`<span>${medal} ${e(c.rank)}</span>`);
         if (c.first) meta.push(`<span class="tnum">${e(c.first)} → ${e(c.last)}</span>`);
-        const deep = c.deep ? `${c.deep} ${c.fromLobby ? "verified" : "archived"} ${c.deep === 1 ? "game" : "games"}` : "";
+        const deep = c.deep ? `${c.deep} ${c.fromLobby ? "lobby" : "archived"} ${c.deep === 1 ? "game" : "games"}` : "";
         if (deep) meta.push(`<span>${deep}</span>`);
         const fig = (v, label) =>
           `<div class="text-right"><div class="tnum text-[15px] font-extrabold leading-none">${v}</div><div class="mt-1 text-[10.5px] text-ink-3">${label}</div></div>`;

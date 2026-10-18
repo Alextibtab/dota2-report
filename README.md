@@ -11,8 +11,8 @@ Scrapes Dotabuff (and enriches via OpenDota) to document organised
   slots with boots to accrue game hours.
 - 139 of those matches happened in a single week (Nov 17-23, 2025).
 - 141/154 region-known games in US West, uncalibrated, 145 normal MM.
-- OpenDota replay parsing (143 farm matches) confirms **every lobby is a
-  5-stack vs 5-stack** (party_size 5 for all ten players).
+- OpenDota replay parsing (143 farm matches) shows **5-stack versus
+  5-stack in 141 of them** (party_size 5 for all ten players).
 - 63 unique accounts participated; 27 have >=2 of those farm games. The seed and
   812103211 ("YoungNavigator") played 141+ of them together.
 

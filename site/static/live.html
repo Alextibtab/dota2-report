@@ -57,8 +57,9 @@
       <h2 class="h-label mb-2 text-white">Deep scrape + OpenDota enrich</h2>
       <p class="desc">Runs against an <b>already-archived</b> player. Walks each of their bot-signature
         matches (treads-stacking, drum/blink kits, empty builds) and recovers the <b>entire 10-player lobby</b> with end-game
-        builds, then submits every lobby to OpenDota for replay parsing — which reveals the real
-        account ids of hidden profiles and the <b>party stacks</b> (5v5 verification).</p>
+        builds, then sends each lobby to OpenDota — replay parsing where the replay still exists,
+        match details otherwise — which reveals the real account ids of hidden profiles and the
+        <b>party stacks</b>.</p>
       <ul class="mb-3 mt-2 space-y-0.5 text-[11.5px] text-slate-400">
         <li class="pl-4 relative before:absolute before:left-0 before:text-accent before:content-['›']">scrape their bot-signature match pages (resume-safe)</li>
         <li class="pl-4 relative before:absolute before:left-0 before:text-accent before:content-['›']">submit parse jobs to OpenDota + poll until parsed</li>

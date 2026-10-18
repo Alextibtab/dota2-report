@@ -202,7 +202,7 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
         )}
       </div>
       <div class="border-l border-rule pl-4"><div class="stat-v text-win">{o.win_rate}%</div><div class="h-label">win rate</div></div>
-      <div class="border-l border-rule pl-4"><div class="stat-v">{rows.length}</div><div class="h-label">{fromLobby ? "verified matches" : "matches"}</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v">{rows.length}</div><div class="h-label">{fromLobby ? "lobby matches" : "matches"}</div></div>
       <div class="border-l border-rule pl-4"><div class="stat-v text-signal-ink">{s.bot_games ?? 0}</div><div class="h-label">bot games</div></div>
       <div class="border-l border-rule pl-4"><div class="stat-v">{p.playtime.bot_hours ?? 0}h</div><div class="h-label">bot playtime</div></div>
       <div class="border-l border-rule pl-4"><div class="stat-v">{s.heroes.length}</div><div class="h-label">heroes played</div></div>
@@ -227,7 +227,7 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
   </div>
 
   <section class="mt-10 border-t-2 border-ink pt-3">
-    <h2 class="text-[13px] font-bold">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · verified games" : ""}</h2>
+    <h2 class="text-[13px] font-bold">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · lobby games" : ""}</h2>
     <div class="mt-4 flex h-40 items-end px-1" data-anim="barsy">
       {buckets.map((b, i) => {
         const h = Math.max(3, Math.round(120 * b.matches / bucketMax));
@@ -274,7 +274,7 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
     </div>
     {fromLobby && (
       <p class="mb-3 text-[12px] text-slate-500">
-        Match history is private — matches verified via the network's deep-scraped lobbies.
+        Match history is private — these games come from the network's deep-scraped lobbies.
       </p>
     )}
     <div class="max-h-[560px] overflow-auto">

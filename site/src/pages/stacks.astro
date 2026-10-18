@@ -45,11 +45,10 @@ const singles = Array.from({ length: stacksStats.stats.singles });
   <section class="border-b-2 border-ink pb-4">
     <h1 class="text-[20px] font-extrabold tracking-[-0.015em]">Party stacks</h1>
     <p class="mt-2 max-w-[84ch] text-[13.5px] leading-relaxed text-ink-2">
-      Exact player lineups that queued together across the {network.totals.deep_matches} deep-scraped
-      bot games (party membership from OpenDota replay parsing).
+      Player lineups that appear together in the {network.totals.deep_matches} deep-scraped bot games.
       {network.totals.involved_players} involved accounts (bot-side participation) have profiles in the
       <a href="/players">players tab</a>; {network.totals.filler_players} accounts with no bot
-      games are shown without profiles. Stacks from replay-parsed games are marked
+      games are shown without profiles. Lineups grouped by OpenDota replay parsing are marked
       <span class="pill pill-farm mx-1 align-middle">verified party</span>; eras whose replays have
       expired are grouped by same-team membership and marked unverified.
     </p>
