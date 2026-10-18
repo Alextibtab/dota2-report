@@ -47,14 +47,14 @@ const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
         const deep = c.deep ? `${c.deep} ${c.fromLobby ? "lobby" : "archived"} ${c.deep === 1 ? "game" : "games"}` : "";
         if (deep) meta.push(`<span>${deep}</span>`);
         const fig = (v, label) =>
-          `<div class="text-right"><div class="tnum text-[15px] font-extrabold leading-none">${v}</div><div class="mt-1 text-[10.5px] text-ink-3">${label}</div></div>`;
+          `<div class="min-w-0 text-right"><div class="tnum text-[15px] font-extrabold leading-none">${v}</div><div class="mt-1 truncate text-[10.5px] text-ink-3">${label}</div></div>`;
         return `<a href="/players/${c.id}" class="group grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-rule py-2.5 no-underline">
           <img src="/assets/avatars/${c.id}.jpg" alt="" width="42" height="42" loading="lazy" class="h-[42px] w-[42px] object-cover grayscale transition-[filter] duration-150 group-hover:grayscale-0" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">
           <div class="min-w-0">
             <div class="truncate font-semibold text-ink transition-colors group-hover:text-signal-ink">${e(c.name)}</div>
             <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3">${meta.join("")}</div>
           </div>
-          <div class="hidden items-baseline gap-6 sm:flex">
+          <div class="hidden w-[292px] flex-none grid-cols-4 gap-4 sm:grid">
             ${fig(c.matches, "matches")}
             ${fig(`<span class="text-signal-ink">${c.botGames ?? 0}</span>`, "bot games")}
             ${fig(c.winrate !== null && c.winrate !== undefined ? `${c.winrate}%` : "—", "winrate")}
