@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import meta from "../data/meta.json";
 
 interface Props {
   title: string;
@@ -8,46 +9,71 @@ interface Props {
 const { title, active } = Astro.props;
 const nav = [
   { href: "/", label: "Overview" },
+  { href: "/campaigns", label: "Campaigns" },
   { href: "/stacks", label: "Stacks" },
   { href: "/players", label: "Players" },
-  { href: "/campaigns", label: "Campaigns" },
   // served by `deno task serve`, not part of the static build — hidden
   // automatically where the job API is unreachable (see script below)
   { href: "/live", label: "Live" },
 ];
+const updated = (meta.generated || "").slice(0, 10);
+const description = "An investigation into scripted Dota 2 lobbies farming game-hours with stacked Power Treads.";
 ---
 <!DOCTYPE html>
-<html lang="en" class="min-h-screen">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{title} · Smurf Report</title>
+  <meta name="description" content={description} />
+  <meta property="og:title" content={`${title} · Smurf Report`} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#eef0f2" />
+  <link rel="icon" href="/assets/items/power-treads.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Public+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
 </head>
-<body class="min-h-screen font-sans antialiased">
-  <header class="sticky top-0 z-20 border-b border-edge/60 bg-abyss/85 backdrop-blur">
-    <div class="mx-auto flex max-w-7xl items-center gap-6 px-6 py-3">
-      <a href="/" class="group flex items-baseline gap-2 no-underline">
-        <span class="font-display text-xl font-bold tracking-wide text-white transition-colors group-hover:text-sky-200">SMURF<span class="text-farm transition-colors group-hover:text-farm/80">REPORT</span></span>
+<body class="min-h-screen antialiased">
+  <header class="sticky top-0 z-20 border-b-2 border-ink bg-paper">
+    <div class="mx-auto flex max-w-[1240px] items-center gap-6 px-5 py-2.5">
+      <a href="/" class="flex items-center gap-2.5 no-underline">
+        <span class="slot" style="width:27px;height:20px">
+          <img src="/assets/items/power-treads.jpg" alt="" width="27" height="20" />
+        </span>
+        <span class="text-[14.5px] font-extrabold tracking-[-0.01em] text-ink">Smurf Report</span>
       </a>
-      <nav class="ml-auto flex gap-1">
+      <nav class="ml-auto flex items-center gap-0.5">
         {nav.map((n) => (
-          <a href={n.href} data-nav={n.label === "Live" ? "live" : undefined} class={`relative px-3 py-1.5 text-[13px] no-underline transition-colors duration-150 ${
-            active === n.label
-              ? "font-semibold text-white"
-              : "text-slate-400 hover:bg-panel2/70 hover:text-white"
-          }`}>
+          <a
+            href={n.href}
+            data-nav={n.label === "Live" ? "live" : undefined}
+            class={`px-2.5 py-1.5 text-[12.5px] font-semibold no-underline transition-colors duration-100 ${
+              active === n.label
+                ? "text-ink underline decoration-signal decoration-2 underline-offset-[6px]"
+                : "text-ink-2 hover:text-ink"
+            }`}
+          >
             {n.label}
-            {active === n.label && <span class="absolute inset-x-2 -bottom-[13px] h-0.5 bg-accent"></span>}
           </a>
         ))}
       </nav>
     </div>
   </header>
-  <main class="mx-auto max-w-7xl px-6 py-8">
+  <main class="mx-auto max-w-[1240px] px-5 py-6">
     <slot />
   </main>
+  <footer class="mt-12 border-t-2 border-ink">
+    <div class="mx-auto flex max-w-[1240px] flex-wrap items-baseline gap-x-6 gap-y-1 px-5 py-5 text-[11.5px] text-ink-3">
+      <span>Pages archived from Dotabuff · replay verification via OpenDota</span>
+      <span class="tnum">Rebuilt {updated}</span>
+      <span class="ml-auto">Compiled for review — corrections and removal requests welcome.</span>
+    </div>
+  </footer>
   <script is:inline>
     // The Live tab needs the job API from `deno task serve` — remove it on
     // static hosts where /api/jobs doesn't exist so it never dead-ends.

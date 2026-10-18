@@ -3,12 +3,14 @@ interface Props {
   treads: number;
 }
 const { treads } = Astro.props;
+// the evidence ladder: a full six pair with a filled vermilion chip,
+// smaller stacks outlined, clean builds grey
 const cls =
-  treads >= 5 ? "bg-farm/25 text-farm" :
-  treads >= 2 ? "bg-gold/20 text-gold" :
-  treads === 1 ? "bg-slate-600/30 text-slate-300" :
-  "bg-radiant/15 text-radiant";
+  treads >= 6 ? "bg-signal text-white border-signal" :
+  treads >= 2 ? "text-signal-ink border-signal/50 bg-signal-wash" :
+  treads === 1 ? "text-ink-2 border-rule bg-panel2" :
+  "text-ink-3 border-rule bg-transparent";
 ---
-<span class={`inline-flex min-w-6 justify-center px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${cls}`}>
+<span class={`tnum inline-flex min-w-[26px] justify-center border px-1.5 py-0.5 text-[11px] font-bold ${cls}`}>
   {treads}×
 </span>

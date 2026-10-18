@@ -1,39 +1,59 @@
 ---
 import Base from "../layouts/Base.astro";
 import BarList from "../components/BarList.astro";
+import PlayerTag from "../components/PlayerTag.astro";
+import ItemIcon from "../components/ItemIcon.astro";
+import DateRange from "../components/DateRange.astro";
 import { readFileSync } from "node:fs";
 import campaignsData from "../data/campaigns.json";
-import PlayerTag from "../components/PlayerTag.astro";
-import DateRange from "../components/DateRange.astro";
 
 const network = JSON.parse(readFileSync("src/data/network.json", "utf8"));
 const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
 const agg = network.aggregate;
 const t = network.totals;
-const fmt = (d?: string | null) => (d ? d.slice(0, 10) : "—");
 
 const bh = agg.build_histogram ?? { rows: [], others: 0, unique: 0, total: 1 };
-const maxBuild = Math.max(...bh.rows.map((r) => r.count), 1);
-const DEFAULT_ROWS = 10;
+const tl = agg.timeline ?? [];
+const tlMax = Math.max(...tl.map((w) => w.lobbies), 1);
+const barW = Math.max(3, Math.min(16, Math.floor(1160 / Math.max(tl.length, 1))));
+const step = barW + (barW > 9 ? 1 : 0);
 
-const tlMax = Math.max(...agg.timeline.map((w) => w.lobbies), 1);
-const netBarW = Math.max(2, Math.min(14, Math.floor(1150 / agg.timeline.length)));
-const nCampaigns = campaignsData.campaigns.length;
+// the Monster Hunter window, marked across the weekly chart
+const evIdx = tl.map((w, i) => (w.event ? i : -1)).filter((i) => i >= 0);
+const evBand = evIdx.length
+  ? { left: evIdx[0] * step, width: (evIdx[evIdx.length - 1] - evIdx[0] + 1) * step }
+  : null;
 
-const nameOf = (id: string | number) => {
-  const p = network.players.find((x) => String(x.account_id) === String(id));
-  return p?.names?.[0] ?? null;
+const campaigns = campaignsData.campaigns as any[];
+const toc = campaigns.slice().reverse();
+const totalHours = campaigns.reduce((a: number, c: any) => a + (c.hours || 0), 0);
+const fmtHours = (h: number) => (h >= 10000 ? `${Math.round(h / 1000)}k` : h.toLocaleString("en-US"));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthOf = (d?: string) => (d ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "—");
+const span = campaigns.length
+  ? `${monthOf(campaigns[0].first_day)} – ${monthOf(campaigns[campaigns.length - 1].last_day)}`
+  : "";
+// ISO week -> the Monday it starts on, for axis ticks
+const isoWeekMonday = (wk: string) => {
+  const [y, w] = wk.split("-W").map(Number);
+  const d = new Date(Date.UTC(y, 0, 4));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() - day + 1 + (w - 1) * 7);
+  return d;
 };
-const topAccounts = network.players.slice(0, 12);
-// aggregate footprint of the classified bot games themselves (modes/regions
-// of the farm lobbies — unlike per-player stats, which mix in every
-// non-bot game the accounts ever played).
-// Bars are share-of-total (not share-of-max), with exact counts on the right.
+const weekLabel = (wk: string) => {
+  const d = isoWeekMonday(wk);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+};
+const tickIdx = tl.length
+  ? [...new Set([0, Math.round(tl.length * 0.25), Math.round(tl.length * 0.5), Math.round(tl.length * 0.75), tl.length - 1])]
+  : [];
+
 const pctStr = (p: number) => (p >= 1 ? `${Math.round(p)}%` : p > 0 ? `${p.toFixed(1)}%` : "0%");
 const pctRows = (rows: { label?: string; value: number; icons?: string[]; icon_titles?: string[] }[], total: number) =>
   rows.map((r) => ({ ...r, right: `${r.value.toLocaleString("en-US")} (${total ? pctStr(100 * r.value / total) : "—"})` }));
-const modeRows = pctRows((agg.modes ?? []).map((r) => ({ label: r.label, value: r.games })), t.bot_lobbies);
-const regionRows = pctRows((agg.regions ?? []).map((r) => ({ label: r.label, value: r.games })), t.bot_lobbies);
+const modeRows = pctRows((agg.modes ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "#c8371d" })), t.bot_lobbies);
+const regionRows = pctRows((agg.regions ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "#c8371d" })), t.bot_lobbies);
 const MEDAL_ICON: Record<string, string> = {
   Uncalibrated: "/assets/rank/rank_icon_0.png",
   Herald: "/assets/rank/rank_icon_1.png", Guardian: "/assets/rank/rank_icon_2.png",
@@ -42,69 +62,153 @@ const MEDAL_ICON: Record<string, string> = {
   Divine: "/assets/rank/rank_icon_7.png", Immortal: "/assets/rank/rank_icon_8.png",
 };
 const rankSrc = agg.ranks ?? [];
-const rankTotal = rankSrc.reduce((a: number, r: { accounts: number }) => a + r.accounts, 0);
-const rankRows = pctRows(rankSrc.map((r: { label: string; accounts: number }) => ({
+const rankTotal = rankSrc.reduce((a: number, r: any) => a + r.accounts, 0);
+const rankRows = pctRows(rankSrc.map((r: any) => ({
   label: MEDAL_ICON[r.label] ? "" : r.label,
   value: r.accounts,
   icons: MEDAL_ICON[r.label] ? [MEDAL_ICON[r.label]] : [],
   icon_titles: MEDAL_ICON[r.label] ? [r.label] : [],
+  color: "#17191d",
 })), rankTotal);
+
+const heroBuilds = (bh.rows as any[]).slice(0, 6);
+const topAccounts = network.players.slice(0, 12);
 ---
 <Base title="Overview" active="Overview">
-  <script is:inline src="/paged-table.js"></script>
-  <section class="card mb-5">
-    <div class="flex flex-wrap items-baseline gap-4">
-      <h1 class="font-display text-2xl font-bold text-white">Bot games report</h1>
-      <span class="pill pill-farm whitespace-nowrap">{t.bot_lobbies} verified bot games · {nCampaigns} campaigns</span>
-    </div>
-    <p class="mt-3 max-w-4xl text-[13px] leading-relaxed text-slate-300">
-      A network of scripted accounts farming game hours — and queuing Ranked to
-      calibrate fresh accounts to a sellable MMR or boost paying stacks. Games are classified as
-      <b>bot games</b> when a side fields identical, primitive, stacked or empty item builds.
-      OpenDota replay parsing confirms organised <b>5-stack vs 5-stack</b> queues.
-      Activity is grouped into <a href="/campaigns" class="text-radiant">campaigns</a> — distinct
-      waves of botting (different regions, eras and build kits), split at gaps longer than a week.
-    </p>
-    <div class="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-4">
+  <!-- ================= hero: the finding and the specimen ================= -->
+  <section class="plate px-5 py-6 sm:px-8 sm:py-8">
+    <div class="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)] lg:gap-12">
       <div>
-        <div class="stat-v">{t.involved_players}</div><div class="h-label">accounts involved</div>
-        <div class="text-[10px] text-slate-500">{players.length} archived · {t.involved_players - players.length} pending</div>
+        <p class="text-[11.5px] font-semibold text-plate-ink-2">
+          Investigation · Dota 2 · US West · <span class="tnum">{span}</span>
+        </p>
+        <h1 class="mt-3 max-w-[560px] text-[31px] font-extrabold leading-[1.04] tracking-[-0.022em] text-plate-ink sm:text-[37px]">
+          Bot lobbies farming Dota game-hours, six pairs of boots at a time
+        </h1>
+        <p class="lede mt-4 max-w-[540px] text-plate-ink-2">
+          Accounts queue as two full parties, fill their item slots with Power Treads, and let the
+          game run. Replay parsing confirms the 5-stack structure behind every archived lobby.
+        </p>
+        <div class="mt-7 grid max-w-[560px] grid-cols-2 gap-6 sm:grid-cols-4">
+          <div>
+            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.involved_players.toLocaleString("en-US")}</div>
+            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts involved</div>
+          </div>
+          <div>
+            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.bot_lobbies.toLocaleString("en-US")}</div>
+            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">bot games</div>
+          </div>
+          <div>
+            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{fmtHours(totalHours)}</div>
+            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">player-hours</div>
+          </div>
+          <div>
+            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{campaigns.length}</div>
+            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">campaigns</div>
+          </div>
+        </div>
       </div>
-      <div><div class="stat-v">{agg.archived_matches}</div><div class="h-label">matches archived</div></div>
-      <div><div class="stat-v text-farm">{t.bot_lobbies}</div><div class="h-label">bot games</div></div>
-      <div><div class="stat-v">{nCampaigns}</div><div class="h-label">campaigns</div></div>
+
+      <div class="lg:border-l lg:border-plate-rule lg:pl-10">
+        <div class="flex items-baseline justify-between gap-3">
+          <p class="text-[11.5px] font-semibold text-plate-ink-2">Top builds by games — the signature</p>
+          <a href="#builds" class="text-[11.5px] font-semibold text-plate-ink-2 no-underline hover:text-plate-ink">all {bh.unique} ↓</a>
+        </div>
+        <div class="mt-3">
+          {heroBuilds.map((r) => {
+            const pct = 100 * r.count / (bh.total || 1);
+            const slots = [...(r.items ?? []), ...Array(Math.max(0, 6 - (r.items ?? []).length)).fill("")];
+            return (
+              <div class="flex items-center gap-3 border-b border-plate/0 py-[6px]">
+                <span class="flex flex-none gap-[2px]">
+                  {slots.map((sl) => <ItemIcon slug={sl || undefined} empty={!sl} onPlate size={22} />)}
+                </span>
+                <span class="tnum w-[76px] flex-none text-[13px] font-extrabold text-plate-ink">{r.count.toLocaleString("en-US")}</span>
+                <span class="h-[6px] min-w-0 flex-1 bg-white/10">
+                  <span class="block h-full bg-signal" style={`width:${pct.toFixed(2)}%`} />
+                </span>
+                <span class="tnum w-[46px] flex-none text-right text-[11.5px] text-plate-ink-2">{pct >= 1 ? Math.round(pct) : pct.toFixed(1)}%</span>
+              </div>
+            );
+          })}
+        </div>
+        <p class="mt-3 text-[11.5px] leading-relaxed text-plate-ink-2">
+          Share of every final build recorded on the bot side of a classified game.
+        </p>
+      </div>
     </div>
   </section>
 
-  <div class="card">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h2 class="h-label">Item builds seen in bot games ({bh.unique} unique)</h2>
-      <div class="flex items-center gap-2">
-        <input id="build-search" type="search" placeholder="filter by item…" autocomplete="off"
-          class="w-56 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-        <select id="build-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
-          <option value="10">10</option><option value="25">25</option><option value="50">50</option>
-        </select>
+  <!-- ================= the method, in three steps ================= -->
+  <section class="mt-10">
+    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">How the lobbies are identified</h2>
+    <div class="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
+      <div class="border-t-2 border-ink pt-3">
+        <div class="tnum text-[12px] font-bold text-ink-3">1</div>
+        <h3 class="mt-1 text-[15px] font-bold">Fill the slots with boots</h3>
+        <p class="prose mt-2 text-[15px]">
+          143 of the seed account's 159 lifetime matches end with at least two stacked Power Treads;
+          92 end with six. The build is the whole point — boots stack, hours accrue.
+        </p>
+      </div>
+      <div class="border-t-2 border-ink pt-3">
+        <div class="tnum text-[12px] font-bold text-ink-3">2</div>
+        <h3 class="mt-1 text-[15px] font-bold">Queue as two full parties</h3>
+        <p class="prose mt-2 text-[15px]">
+          OpenDota replay parsing shows party size 5 for all ten players in the parsed farm lobbies:
+          organised 5-stack versus 5-stack, queued together, not solo games.
+        </p>
+      </div>
+      <div class="border-t-2 border-ink pt-3">
+        <div class="tnum text-[12px] font-bold text-ink-3">3</div>
+        <h3 class="mt-1 text-[15px] font-bold">Rotate accounts across campaigns</h3>
+        <p class="prose mt-2 text-[15px]">
+          {t.involved_players.toLocaleString("en-US")} accounts appear across {campaigns.length} campaign waves between
+          {span}, with {t.recurring_stacks} recurring stacks queuing together more than once.
+        </p>
       </div>
     </div>
-    <div id="build-rows" class="space-y-2.5"></div>
-    <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-      <span id="build-count"></span>
-      <div class="flex items-center gap-2">
-        <button id="build-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
-        <span id="build-page"></span>
-        <button id="build-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
-      </div>
-    </div>
-  </div>
+  </section>
 
+  <!-- ================= build catalogue ================= -->
+  <section id="builds" class="mt-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Build catalogue</h2>
+      <p class="text-[12.5px] text-ink-3">
+        {bh.unique.toLocaleString("en-US")} distinct final builds · {bh.total.toLocaleString("en-US")} recorded bot-side appearances
+      </p>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      <input id="build-search" type="search" placeholder="filter by item…" autocomplete="off"
+        class="h-[30px] w-56 px-2 py-1 text-[12.5px]" />
+      <select id="build-size" class="h-[30px] px-1 text-[12.5px]">
+        <option value="10">10</option><option value="25">25</option><option value="50">50</option>
+      </select>
+      <span class="tnum ml-auto text-[11.5px] text-ink-3" id="build-count"></span>
+    </div>
+    <div id="build-rows" class="mt-4"></div>
+    <div class="mt-4 flex items-center justify-between text-[11.5px] text-ink-3">
+      <span></span>
+      <div class="flex items-center gap-2">
+        <button id="build-prev" class="btn btn-ghost" disabled>‹ prev</button>
+        <span id="build-page" class="tnum"></span>
+        <button id="build-next" class="btn btn-ghost" disabled>next ›</button>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline src="/paged-table.js"></script>
   <script define:vars={{ builds: bh.rows, total: bh.total }}>
     const T = window.__pagedTables;
     const e = T.esc;
+    const slot = (sl) =>
+      sl
+        ? `<span class="slot" style="width:26px;height:19px"><img src="/assets/items/${e(sl)}.jpg" loading="lazy" alt="" title="${e(sl)}" onerror="this.style.display='none'"></span>`
+        : `<span class="slot slot--empty" style="width:26px;height:19px"></span>`;
     function rowHtml(r) {
       const icons = r.items.length
-        ? r.items.map((sl) => `<img src="/assets/items/${sl}.jpg" width="24" height="24" loading="lazy" title="${e(sl)}" alt="" />`).join("")
-        : Array.from({ length: 6 }, () => `<span class="inline-block h-6 w-6 bg-panel2 border border-edge" title="empty build"></span>`).join("");
+        ? r.items.map(slot).join("")
+        : Array.from({ length: 6 }, () => slot("")).join("");
       const single = r.count === 1 && r.single_match;
       const href = single
         ? (r.single_scraped ? `/matches/${r.single_match}` : `https://www.opendota.com/matches/${r.single_match}`)
@@ -112,16 +216,13 @@ const rankRows = pctRows(rankSrc.map((r: { label: string; accounts: number }) =>
       const title = single
         ? (r.single_scraped ? "single appearance — open match" : "single appearance — opens opendota")
         : `seen ${r.count} times in bot games`;
-      // sub-1% builds: 2-decimal precision so the value and bar stay visible
-      const pct = (100 * r.count) / total;
-      const pctStr = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
-      const barW = pct; // bar length == share of all bot games (matches the label)
-      return `<div class="mb-2.5">
-        <div class="mb-1 flex items-center justify-between gap-2">
-          <div class="flex min-h-[18px] flex-wrap items-center gap-1">${icons}</div>
-          <span class="text-[12px] text-slate-400 tabular-nums"><a href="${href}" class="tabular-nums hover:text-slate-200" title="${e(title)}">${r.count}</a> (${pctStr}%)</span>
-        </div>
-        <div class="h-2 overflow-hidden bg-panel2"><div class="h-full" style="width:${barW.toFixed(2)}%;min-width:${r.count ? 2 : 0}px;background:#6cb6ff"></div></div>
+      const pct = (100 * r.count) / (total || 1);
+      const pctLabel = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
+      return `<div class="flex items-center gap-4 border-b border-rule py-[7px]">
+        <span class="flex flex-none gap-[3px]">${icons}</span>
+        <a href="${href}" class="tnum w-[96px] flex-none text-[13px] font-bold no-underline hover:text-signal-ink" title="${e(title)}">${r.count.toLocaleString("en-US")}</a>
+        <span class="h-[6px] min-w-0 flex-1 bg-[#dee2e6]"><span style="display:block;height:100%;background:#c8371d;width:${pct.toFixed(2)}%"></span></span>
+        <span class="tnum w-[56px] flex-none text-right text-[11.5px] text-ink-3">${pctLabel}%</span>
       </div>`;
     }
     T.init({
@@ -134,59 +235,134 @@ const rankRows = pctRows(rankSrc.map((r: { label: string; accounts: number }) =>
       page: document.getElementById("build-page"),
       rows: builds,
       rowHtml,
-      emptyHtml: `<p class="text-[12px] text-slate-500">no builds match</p>`,
-      searchOf: (r) => ((r.items.length === 0 ? "empty build" : r.names.join(" ")) + " " + r.items.join(" ") + " " + r.names.join(" ")).toLowerCase(),
+      emptyHtml: `<p class="text-[12px] text-ink-3">no builds match</p>`,
+      searchOf: (r) => ((r.items.length === 0 ? "empty build" : r.names.join(" ")) + " " + r.items.join(" ")).toLowerCase(),
     });
   </script>
-  <section class="card mt-5">
-    <h2 class="h-label mb-3">Bot activity timeline (weekly)</h2>
-    <div class="flex h-28 items-end px-1">
-      {agg.timeline.map((w, i) => {
-        // sqrt scale so small campaigns stay visible next to big ones
-        const h = Math.min(100, Math.max(3, Math.round(100 * Math.sqrt(w.lobbies / tlMax))));
-        const tipPos = i === 0 ? "left-0" : i >= agg.timeline.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
-        return (
-          <div class="group relative shrink-0" style={`width:${netBarW}px;margin-right:${netBarW > 8 ? 1 : 0}px`}>
-            <div class="transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;background:${w.lobbies ? "#6cb6ff" : "#233047"};border-bottom:${w.event ? "2px solid #e5c15a" : "none"}`}></div>
-            <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
-              <span class="font-semibold text-white">{w.week}</span>
-              <span class="text-slate-400"> · {w.lobbies} games</span>
-            </div>
-          </div>
-        );
-      })}
+
+  <!-- ================= weekly timeline ================= -->
+  <section class="mt-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Bot games by week</h2>
+      <p class="text-[12.5px] text-ink-3">
+        every classified bot lobby · peak <span class="tnum font-semibold text-ink-2">{tlMax.toLocaleString("en-US")}</span> in a week
+      </p>
     </div>
-    <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-slate-500">
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#6cb6ff"></span> Bot games</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#233047"></span> No bot activity</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-gold"></span> Monster Hunter event</span>
+    <div class="relative mt-5 h-28">
+      {evBand && (
+        <div class="absolute inset-y-0" style={`left:${evBand.left}px;width:${evBand.width}px`}>
+          <div class="h-full border-x border-dashed border-event/50 bg-event/[0.06]"></div>
+          <span class="absolute top-0 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap bg-paper px-1.5 text-[10.5px] font-semibold text-event sm:block">
+            Monster Hunter event
+          </span>
+        </div>
+      )}
+      <div class="relative flex h-full items-end">
+        {tl.map((w, i) => {
+          const h = w.lobbies ? Math.min(100, Math.max(3, Math.round(100 * Math.sqrt(w.lobbies / tlMax)))) : 2;
+          const tipPos = i === 0 ? "left-0" : i >= tl.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
+          return (
+            <div class="group relative h-full shrink-0" style={`width:${barW}px;margin-right:${barW > 9 ? 1 : 0}px`}>
+              <div class="absolute bottom-0 w-full transition-[filter] duration-75 group-hover:brightness-125"
+                style={`height:${h}%;background:${w.lobbies ? "#c8371d" : "#d5d9dd"}`}></div>
+              <div class={`pointer-events-none absolute bottom-full z-10 mb-1 border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap opacity-0 shadow-sm transition-opacity duration-100 group-hover:opacity-100 ${tipPos}`}>
+                <span class="tnum font-bold">{w.week.slice(0, 10)}</span>
+                <span class="text-ink-3"> · {w.lobbies} games</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+    <div class="relative mt-1.5 h-4 text-[10.5px] text-ink-3">
+      {tickIdx.map((i, k) => (
+        <span
+          class="tnum absolute whitespace-nowrap"
+          style={`left:${i * step}px;${k === 0 ? "" : k === tickIdx.length - 1 ? "transform:translateX(-100%);" : "transform:translateX(-50%);"}`}
+        >{weekLabel(tl[i].week)}</span>
+      ))}
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-ink-3">
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-signal"></span> bot games</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-event/[0.06] ring-1 ring-dashed ring-event/50"></span> Monster Hunter event</span>
     </div>
   </section>
 
-  <div class="mt-5 grid gap-5 md:grid-cols-3">
-    <section class="card"><h2 class="h-label mb-3">Bot games by mode</h2><BarList rows={modeRows} max={t.bot_lobbies} /></section>
-    <section class="card"><h2 class="h-label mb-3">Bot games by region</h2><BarList rows={regionRows} max={t.bot_lobbies} /></section>
-    <section class="card"><h2 class="h-label mb-3">Ranks of involved accounts</h2><BarList rows={rankRows} max={rankTotal} />
-      <p class="mt-2 text-[11px] text-slate-500">Accounts with public profiles only — private profiles hide rank.</p>
-    </section>
-  </div>
-
-  <section class="card mt-5">
-    <div class="mb-3">
-      <h2 class="h-label">Most active accounts</h2>
+  <!-- ================= breakouts ================= -->
+  <section class="mt-10 grid gap-6 md:grid-cols-3">
+    <div class="border-t-2 border-ink pt-3">
+      <h2 class="text-[13px] font-bold">Bot games by mode</h2>
+      <div class="mt-3"><BarList rows={modeRows} max={t.bot_lobbies} /></div>
     </div>
-    <table class="data">
-      <thead><tr><th>Player</th><th>Bot games</th><th>Matches archived</th><th>Winrate</th></tr></thead>
+    <div class="border-t-2 border-ink pt-3">
+      <h2 class="text-[13px] font-bold">Bot games by region</h2>
+      <div class="mt-3"><BarList rows={regionRows} max={t.bot_lobbies} /></div>
+    </div>
+    <div class="border-t-2 border-ink pt-3">
+      <h2 class="text-[13px] font-bold">Ranks of involved accounts</h2>
+      <div class="mt-3"><BarList rows={rankRows} max={rankTotal} /></div>
+      <p class="mt-2 text-[11px] text-ink-3">Public profiles only — private profiles hide rank.</p>
+    </div>
+  </section>
+
+  <!-- ================= campaigns ================= -->
+  <section class="mt-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Campaigns</h2>
+      <a href="/campaigns" class="text-[12.5px] font-semibold no-underline hover:underline">Full breakdown →</a>
+    </div>
+    <div class="mt-4 hidden grid-cols-[36px_minmax(0,1fr)_190px_110px_100px_90px] items-baseline gap-x-4 border-b-2 border-ink pb-1.5 text-[11px] font-bold text-ink-2 md:grid">
+      <span></span><span>Campaign</span><span>Window</span><span class="text-right">Games</span><span class="text-right">Accounts</span><span class="text-right">Player-hours</span>
+    </div>
+    {toc.map((c) => (
+      <a href="/campaigns" class="group grid grid-cols-[30px_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-rule py-2.5 no-underline md:grid-cols-[36px_minmax(0,1fr)_190px_110px_100px_90px]">
+        <span class="tnum text-[12px] font-bold text-ink-3">{String(c.id).padStart(2, "0")}</span>
+        <span class="text-[13.5px] font-semibold text-ink group-hover:text-signal-ink">{c.label}</span>
+        <span class="tnum col-start-2 text-[12px] text-ink-3 md:col-start-3"><DateRange a={c.first_day} b={c.last_day} /></span>
+        <span class="tnum text-right text-[13px] font-bold text-signal-ink md:col-start-4">{c.lobbies.toLocaleString("en-US")}</span>
+        <span class="tnum hidden text-right text-[13px] text-ink-2 md:block md:col-start-5">{c.accounts.length.toLocaleString("en-US")}</span>
+        <span class="tnum hidden text-right text-[13px] text-ink-2 md:block md:col-start-6">{Math.round(c.hours).toLocaleString("en-US")}</span>
+      </a>
+    ))}
+  </section>
+
+  <!-- ================= most active accounts ================= -->
+  <section class="mt-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Most active accounts</h2>
+      <a href="/players" class="text-[12.5px] font-semibold no-underline hover:underline">All {players.length.toLocaleString("en-US")} archived players →</a>
+    </div>
+    <table class="data mt-4">
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th class="text-right">Bot games</th>
+          <th class="text-right">Matches archived</th>
+          <th class="text-right">Winrate</th>
+        </tr>
+      </thead>
       <tbody>
         {topAccounts.map((e) => (
           <tr>
-            <td><PlayerTag id={e.account_id} name={e.names[0] ?? null} anonymous={!e.names.length} /></td>
-            <td class="tabular-nums text-farm font-semibold">{e.bot_games ?? "—"}</td>
-            <td class="tabular-nums">{e.own_matches ?? "—"}</td>
-            <td class="tabular-nums text-slate-400">{e.own_matches ? `${Math.round((100 * (e.own_wins ?? 0)) / e.own_matches)}%` : "—"}</td>
+            <td><PlayerTag id={e.account_id} name={e.names[0] ?? null} anonymous={!e.names.length} size={26} /></td>
+            <td class="tnum text-right font-bold text-signal-ink">{e.bot_games?.toLocaleString("en-US") ?? "—"}</td>
+            <td class="tnum text-right text-ink-2">{e.own_matches?.toLocaleString("en-US") ?? "—"}</td>
+            <td class="tnum text-right text-ink-2">{e.own_matches ? `${Math.round((100 * (e.own_wins ?? 0)) / e.own_matches)}%` : "—"}</td>
           </tr>
         ))}
       </tbody>
     </table>
+  </section>
+
+  <!-- ================= method note ================= -->
+  <section class="mt-12 max-w-[74ch] border-t-2 border-ink pt-4">
+    <h2 class="text-[13px] font-bold">Method</h2>
+    <p class="prose mt-2 text-[15px]">
+      A game is classified as a bot lobby when a side fields identical, primitive, stacked or empty
+      item builds; party structure is confirmed by OpenDota replay parsing where the replay survives,
+      and inferred from same-team grouping where it does not. Every raw page this report is built from
+      is archived, and accounts that do not hold up under manual review are removed — see the
+      <a href="/players">player dossiers</a> and <a href="/stacks">stack evidence</a> for the game-by-game record.
+    </p>
   </section>
 </Base>

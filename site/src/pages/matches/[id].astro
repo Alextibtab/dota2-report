@@ -3,6 +3,7 @@ import Base from "../../layouts/Base.astro";
 import { getNetwork } from "../../data/load.mjs";
 import ItemIcon from "../../components/ItemIcon.astro";
 import DebugExclude from "../../components/DebugExclude.astro";
+import PlayerTag from "../../components/PlayerTag.astro";
 
 export function getStaticPaths() {
   const network = getNetwork();
@@ -11,71 +12,94 @@ export function getStaticPaths() {
 
 const { m } = Astro.props;
 const teams = [
-  { name: "Radiant", key: "radiant", color: "text-radiant" },
-  { name: "Dire", key: "dire", color: "text-dire" },
+  { name: "Radiant", key: "radiant", color: "text-win" },
+  { name: "Dire", key: "dire", color: "text-loss" },
 ];
 const partyLabel = (p) => {
   const size = Array.isArray(p.members) ? p.members.length : 0;
   if (p.party_id === null || p.party_id === undefined) return null;
   return size === 5 ? "5-stack" : size === 1 ? "solo" : `${size}-stack`;
 };
+const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold text-plate-ink-2";
 ---
 <Base title={`Match ${m.match_id}`}>
-  <section class="card mb-5">
-    <div class="flex flex-wrap items-center gap-4">
-      <h1 class="font-display text-xl font-bold text-white">
-        {m.winner ? m.winner.replace(" Victory", "") + " Victory" : `Match ${m.match_id}`}
+  <!-- scoreboard slab -->
+  <section class="plate px-5 py-5 sm:px-7">
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+      <h1 class="text-[23px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">
+        {m.winner ? m.winner.replace(" Victory", "") + " victory" : `Match ${m.match_id}`}
       </h1>
-      <span class="pill pill-neutral">{m.lobby} · {m.mode}</span>
-      <span class="pill pill-neutral">{m.region}</span>
-      <span class="text-[13px] text-slate-400 tabular-nums">{m.duration}</span>
-      <span class="text-[12px] text-slate-500">{m.date?.slice(0, 10)}</span>
-      <a class="ml-auto text-[13px]" href={`https://www.opendota.com/matches/${m.match_id}`} target="_blank" rel="noopener">opendota ↗</a>
-      <a class="text-[13px]" href={`https://www.dotabuff.com/matches/${m.match_id}`} target="_blank" rel="noopener">dotabuff ↗</a>
-      <DebugExclude kind="match" id={m.match_id} />
+      <span class="tnum text-[13px] text-plate-ink-2">match {m.match_id}</span>
+      <span class="tnum text-[13px] text-plate-ink-2">{m.duration}</span>
+      <span class="tnum text-[12px] text-plate-ink-2">{m.date?.slice(0, 10)}</span>
+      <span class="ml-auto flex items-center gap-4 text-[12px]">
+        <a href={`https://www.opendota.com/matches/${m.match_id}`} target="_blank" rel="noopener" class="text-plate-ink-2 no-underline hover:text-plate-ink">opendota ↗</a>
+        <a href={`https://www.dotabuff.com/matches/${m.match_id}`} target="_blank" rel="noopener" class="text-plate-ink-2 no-underline hover:text-plate-ink">dotabuff ↗</a>
+        <DebugExclude kind="match" id={m.match_id} />
+      </span>
+    </div>
+    <div class="mt-3.5 flex flex-wrap items-center gap-2">
+      <span class={chip}>{m.lobby} · {m.mode}</span>
+      <span class={chip}>{m.region}</span>
+      {teams.filter((t) => m.bot_sides?.[t.key]).map((t) => (
+        <span class="pill pill-farm">{t.name.toLowerCase()} bot side</span>
+      ))}
     </div>
     {m.parties.length > 0 && (
-      <p class="mt-3 text-[12px] text-slate-400">
+      <p class="mt-3 text-[12px] text-plate-ink-2">
         Party composition (OpenDota): {m.parties.map((p) => `${p.faction === "radiant" ? "Radiant" : "Dire"} ${partyLabel(p)}`).join(" vs ")}
       </p>
     )}
   </section>
 
-  {teams.map((team) => (
-    <section class="card mb-5">
-      <h2 class={`h-label mb-3 ${team.color}`}>{team.name}{m.bot_sides?.[team.key] && <span class="pill pill-farm ml-2 align-middle">bot side</span>}</h2>
-      <div class="overflow-x-auto">
-      <table class="data">
-        <thead><tr><th>Player</th><th>Hero</th><th>Lvl</th><th>KDA</th><th>Net</th><th>Party</th><th>Items</th></tr></thead>
-        <tbody>
-          {m.roster.filter((p) => p.faction === team.key).map((p) => (
+  {teams.map((team) => {
+    const roster = m.roster.filter((p) => p.faction === team.key);
+    return (
+      <section class="mt-8">
+        <div class="flex flex-wrap items-baseline gap-3 border-b-2 border-ink pb-1.5">
+          <h2 class={`text-[15px] font-extrabold ${team.color}`}>{team.name}</h2>
+          {m.bot_sides?.[team.key] && <span class="pill pill-farm">bot side</span>}
+          <span class="tnum ml-auto text-[11.5px] text-ink-3">{roster.length} players</span>
+        </div>
+        <div class="overflow-x-auto">
+        <table class="data">
+          <thead>
             <tr>
-              <td>
-                {p.account_id && p.dossier
-                  ? <a href={`/players/${p.account_id}`} class="no-underline">{p.name ?? p.account_id}</a>
-                  : <span class="italic text-slate-500" title={!p.involved ? "no bot-game evidence" : "involved — profile pending archive"}>{p.name ?? "Anonymous"}</span>}
-                {p.involved === false && p.account_id ? <span class="ml-1 text-[10px] text-slate-600">(not involved)</span> : null}
-              </td>
-              <td class="whitespace-nowrap">
-                <span class="flex items-center gap-2">
-                  {p.hero && <img src={`/assets/heroes/${p.hero.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`} width="30" height="17" onerror={`this.style.display='none'`} />}
-                  {p.hero}
-                </span>
-              </td>
-              <td class="tabular-nums text-slate-400">{p.level}</td>
-              <td class="tabular-nums text-slate-400">{p.kda}</td>
-              <td class="tabular-nums text-slate-400">{p.net_worth}</td>
-              <td>
-                {p.party_id !== null && p.party_id !== undefined
-                  ? <span class="pill pill-neutral">{partyLabel({ ...p, members: m.roster.filter((q) => q.faction === p.faction && q.party_id === p.party_id) })}</span>
-                  : <span class="text-slate-600">—</span>}
-              </td>
-              <td><span class="flex gap-1">{p.items.filter((i) => i.slot === "active").slice(0, 6).map((i) => <ItemIcon slug={i.slug} name={i.item} size={26} />)}</span></td>
+              <th>Player</th><th>Hero</th>
+              <th class="text-right">Lvl</th><th class="text-right">KDA</th><th class="text-right">Net</th>
+              <th>Party</th><th class="w-[210px]">Final items</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-    </section>
-  ))}
+          </thead>
+          <tbody>
+            {roster.map((p) => (
+              <tr>
+                <td>
+                  <span class="flex items-baseline gap-2">
+                    <PlayerTag id={p.account_id ?? "anon"} name={p.name} anonymous={!p.account_id} unlinked={!p.dossier} size={22} />
+                    {p.involved === false && p.account_id ? <span class="text-[10.5px] text-ink-3">not involved</span> : null}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap">
+                  <span class="flex items-center gap-2">
+                    {p.hero && <img src={`/assets/heroes/${p.hero.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`} width="30" height="17" alt="" onerror={`this.style.display='none'`} />}
+                    {p.hero}
+                  </span>
+                </td>
+                <td class="tnum text-right text-ink-2">{p.level}</td>
+                <td class="tnum text-right text-ink-2">{p.kda}</td>
+                <td class="tnum text-right text-ink-2">{p.net_worth}</td>
+                <td>
+                  {p.party_id !== null && p.party_id !== undefined
+                    ? <span class="pill pill-neutral">{partyLabel({ ...p, members: m.roster.filter((q) => q.faction === p.faction && q.party_id === p.party_id) })}</span>
+                    : <span class="text-ink-3">—</span>}
+                </td>
+                <td><span class="flex gap-1">{p.items.filter((i) => i.slot === "active").slice(0, 6).map((i) => <ItemIcon slug={i.slug} name={i.item} size={26} />)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+      </section>
+    );
+  })}
 </Base>

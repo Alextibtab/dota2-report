@@ -1,182 +1,292 @@
 @import "tailwindcss";
 
+/* ================================================================
+   Smurf Report — design system
+   A printed case file, not a dashboard.
+
+   Colour is a classification system here, never decoration:
+     ink / paper   neutral structure
+     signal        bot-game evidence (vermilion — nothing else)
+     win / loss    match results, inside match contexts only
+     event         the Monster Hunter window (ochre)
+
+   The atom of the visual language is the inventory slot: every
+   item icon sits in a dark cell, the way it does in the game.
+   ================================================================ */
+
 @theme {
-  --color-abyss: #0a0e17;
-  --color-panel: #101623;
-  --color-panel2: #161e2e;
-  --color-edge: #233047;
-  --color-radiant: #4ade80;
-  --color-dire: #f87171;
-  --color-farm: #ff7b72;
-  --color-gold: #e5c15a;
-  --color-accent: #6cb6ff;
-  --font-display: "Rajdhani", system-ui, sans-serif;
+  /* paper and ink */
+  --color-paper: #eef0f2;
+  --color-sheet: #ffffff;
+  --color-ink: #17191d;
+  --color-ink-2: #565e68;
+  --color-ink-3: #878e97;
+  --color-rule: #c9ced4;
+
+  /* dark plate: inventory cells, the hero slab */
+  --color-plate: #16181c;
+  --color-plate-2: #23262c;
+  --color-plate-ink: #eaecf0;
+  --color-plate-ink-2: #a5abb4;
+  --color-plate-rule: #383d45;
+
+  /* classification */
+  --color-signal: #c8371d;
+  --color-signal-ink: #a32c14;
+  --color-signal-wash: #f7ded8;
+  --color-win: #2b7a4a;
+  --color-loss: #8e2f24;
+  --color-event: #8a6d1d;
+
+  /* legacy names used by un-migrated markup and /live — mapped onto
+     the new palette so every page flips together */
+  --color-abyss: #eef0f2;
+  --color-panel: #ffffff;
+  --color-panel2: #e3e6e9;
+  --color-edge: #c9ced4;
+  --color-farm: #c8371d;
+  --color-radiant: #2b7a4a;
+  --color-dire: #8e2f24;
+  --color-gold: #8a6d1d;
+  --color-accent: #c8371d;
+
+  /* Tailwind defaults remapped for a light theme so older markup
+     reads correctly until it is migrated */
+  --color-white: #17191d;
+  --color-slate-100: #eef0f2;
+  --color-slate-200: #2b3138;
+  --color-slate-300: #3d444c;
+  --color-slate-400: #5a626c;
+  --color-slate-500: #7b838d;
+  --color-slate-600: #979ea7;
+  --color-slate-700: #b3b9c0;
+  --color-sky-200: #17191d;
+
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
 }
 
-html {
-  background:
-    radial-gradient(ellipse 90% 45% at 50% -10%, #18233c 0%, transparent 70%),
-    #0a0e17;
-  background-attachment: fixed;
-  min-height: 100%;
+@layer base {
+  html {
+    background: var(--color-paper);
+  }
+
+  body {
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background: var(--color-signal);
+    color: #fff;
+  }
+
+  /* document links: underlined ink, red pen on hover */
+  a {
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-color: #b7bdc4;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: color 100ms, text-decoration-color 100ms;
+  }
+  a:hover {
+    color: var(--color-signal-ink);
+    text-decoration-color: var(--color-signal);
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #b9bfc6 transparent;
+  }
+  *::-webkit-scrollbar { height: 10px; width: 10px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: #c3c8ce; border: 2px solid var(--color-paper); }
+  *::-webkit-scrollbar-thumb:hover { background: #a5abb2; }
 }
 
-body {
-  color: #c9d1d9;
-}
+@layer components {
+  /* ---- surfaces ---- */
+  .card {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    padding: 20px 22px;
+  }
+  .card-interactive {
+    cursor: pointer;
+    transition: border-color 120ms, background-color 120ms;
+  }
+  .card-interactive:hover {
+    border-color: var(--color-ink-3);
+    background: #fcfcfd;
+  }
 
-::selection {
-  background: rgba(108, 182, 255, 0.25);
-  color: #fff;
-}
+  /* dark slab: hero, scoreboard headers */
+  .plate {
+    background: var(--color-plate);
+    color: var(--color-plate-ink);
+  }
 
-/* thin, square scrollbars */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #2d3b54 transparent;
-}
-*::-webkit-scrollbar { height: 10px; width: 10px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background: #2d3b54; }
-*::-webkit-scrollbar-thumb:hover { background: #3d4f6e; }
+  /* ---- the inventory slot ---- */
+  .slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-plate);
+    outline: 1px solid rgba(0, 0, 0, 0.4);
+    outline-offset: -1px;
+    overflow: hidden;
+    flex: none;
+  }
+  .slot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .slot--plate {
+    outline-color: var(--color-plate-rule);
+  }
+  .slot--empty {
+    background: repeating-linear-gradient(135deg, var(--color-plate-2) 0 3px, var(--color-plate) 3px 7px);
+    outline-color: var(--color-plate-rule);
+  }
 
-/* scrollable overflow boxes: keep the scrollbar visible on overlay-scrollbar
-   platforms so users can tell the box scrolls */
-*::-webkit-scrollbar-thumb { background: #2d3b54; border: 2px solid #0d1117; }
-@supports (-webkit-hyphens: none) {
-  *::-webkit-scrollbar-track { background: #131b2a; }
-}
+  /* ---- typography ---- */
+  .h-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+    color: var(--color-ink-3);
+  }
+  .stat-v {
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+    line-height: 1.05;
+  }
+  .lede {
+    font-family: var(--font-serif);
+    font-size: 19.5px;
+    line-height: 1.5;
+  }
+  .prose {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: #2b3138;
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
 
-/* ---- primitives ---- */
+  /* ---- chips ---- */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .pill-farm { color: var(--color-signal-ink); background: var(--color-signal-wash); border-color: #e8b6ab; }
+  .pill-real { color: var(--color-win); background: #e2f0e7; border-color: #a9cdb8; }
+  .pill-neutral { color: var(--color-ink-2); background: var(--color-panel2); border-color: var(--color-rule); }
 
-.card {
-  @apply border border-edge/70 bg-panel/80 p-5 shadow-lg shadow-black/30;
-}
+  /* ---- tables ---- */
+  table.data {
+    width: 100%;
+    font-size: 13px;
+    border-collapse: collapse;
+  }
+  table.data th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--color-ink-2);
+    padding: 6px 10px;
+    border-bottom: 2px solid var(--color-ink);
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  table.data td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--color-rule);
+    vertical-align: middle;
+  }
+  table.data tbody tr:hover td {
+    background: #f5f6f7;
+  }
+  td.win { color: var(--color-win); font-weight: 600; }
+  td.loss { color: var(--color-loss); font-weight: 600; }
 
-.card-interactive {
-  @apply cursor-pointer transition-[border-color,background-color,transform] duration-150
-    hover:border-accent/40 hover:bg-panel2/60 active:translate-y-px;
-}
+  /* ---- controls ---- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--color-ink);
+    background: transparent;
+    color: var(--color-ink);
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms, color 120ms, border-color 120ms;
+  }
+  .btn:hover { background: var(--color-ink); color: var(--color-paper); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; background: transparent; color: var(--color-ink-2); }
+  .btn-primary { background: var(--color-ink); color: var(--color-paper); }
+  .btn-primary:hover { background: var(--color-signal); border-color: var(--color-signal); color: #fff; }
+  .btn-ghost { border-color: transparent; color: var(--color-ink-2); }
+  .btn-ghost:hover { background: var(--color-panel2); color: var(--color-ink); }
 
-.h-label {
-  @apply text-[11px] uppercase tracking-[0.12em] text-slate-400 font-semibold;
-}
+  input[type="search"], input[type="text"], input[type="number"], select {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    color: var(--color-ink);
+  }
+  input::placeholder { color: var(--color-ink-3); }
 
-.stat-v {
-  @apply text-2xl font-bold tabular-nums text-white;
-}
+  input[type="checkbox"].tcheck {
+    appearance: none;
+    height: 13px;
+    width: 13px;
+    flex: none;
+    cursor: pointer;
+    border: 1px solid var(--color-ink-2);
+    background: var(--color-sheet);
+    transition: background-color 100ms, border-color 100ms;
+  }
+  input[type="checkbox"].tcheck:hover { border-color: var(--color-ink); }
+  input[type="checkbox"].tcheck:checked {
+    border-color: var(--color-signal);
+    background-color: var(--color-signal);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.7 9.5 3.5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 9px;
+  }
 
-.pill {
-  @apply inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap;
-}
-
-.pill-farm {
-  @apply bg-farm/15 text-farm border border-farm/40;
-}
-
-.pill-real {
-  @apply bg-radiant/10 text-radiant border border-radiant/35;
-}
-
-.pill-neutral {
-  @apply bg-slate-500/10 text-slate-300 border border-slate-500/40;
-}
-
-/* ---- tables ---- */
-
-table.data {
-  @apply w-full text-[13px];
-}
-
-table.data th {
-  @apply text-left text-[11px] uppercase tracking-wider text-slate-400 font-semibold px-3 py-2 border-b border-edge/70 whitespace-nowrap;
-}
-
-table.data td {
-  @apply px-3 py-1.5 border-b border-edge/40 align-middle;
-}
-
-table.data tbody tr {
-  @apply transition-colors duration-100;
-}
-
-table.data tbody tr:hover td {
-  @apply bg-panel2/70;
-}
-
-td.win {
-  @apply text-radiant font-semibold;
-}
-
-td.loss {
-  @apply text-dire font-semibold;
-}
-
-/* ---- misc ---- */
-
-.icon-item {
-  @apply shadow shadow-black/40;
-}
-
-/* styled checkbox matching the table control row (dark square, accent fill) */
-input[type="checkbox"].tcheck {
-  @apply appearance-none h-[13px] w-[13px] shrink-0 cursor-pointer
-    border border-edge bg-abyss transition-colors duration-100;
-}
-
-input[type="checkbox"].tcheck:hover {
-  @apply border-accent/60;
-}
-
-input[type="checkbox"].tcheck:checked {
-  @apply border-accent bg-accent/90;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.7 9.5 3.5' fill='none' stroke='%230b1220' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 9px;
-}
-
-a {
-  @apply text-accent no-underline transition-colors duration-100 hover:text-white;
-}
-
-a:focus-visible,
-button:focus-visible {
-  @apply outline-2 outline-accent/70 outline-offset-2;
-}
-
-button {
-  @apply cursor-pointer transition-colors duration-100;
-}
-
-/* ---- buttons ---- */
-
-.btn {
-  @apply border border-edge bg-panel2 px-3 py-1.5 text-[12px] font-semibold text-slate-200
-    transition-colors duration-150 hover:border-accent/50 hover:text-white
-    disabled:cursor-not-allowed disabled:opacity-40;
-}
-
-.btn-ghost {
-  @apply bg-transparent border-edge/60 text-slate-400 hover:text-white;
-}
-
-.btn-primary {
-  @apply border-accent/40 text-accent hover:text-white;
-}
-
-.desc {
-  @apply text-[12.5px] leading-relaxed text-slate-400 my-1.5;
-}
-
-.desc b {
-  @apply text-slate-300 font-semibold;
-}
-
-.note {
-  @apply text-[12px] text-slate-400;
-}
-
-.status {
-  @apply font-bold uppercase text-[11px] tracking-widest;
+  /* ---- misc legacy knobs ---- */
+  .desc { font-size: 12.5px; line-height: 1.55; color: var(--color-ink-2); }
+  .desc b { color: var(--color-ink); font-weight: 600; }
+  .note { font-size: 12px; color: var(--color-ink-2); }
+  .status { font-weight: 700; font-size: 11px; letter-spacing: 0.06em; }
 }

@@ -1,24 +1,31 @@
 ---
 interface Props {
-  slug: string;
+  slug?: string;
   name?: string;
   size?: number;
+  empty?: boolean;
+  onPlate?: boolean;
   class?: string;
 }
-const { slug, name, size = 28, class: cls = "" } = Astro.props;
+const { slug, name, size = 26, empty = false, onPlate = false, class: cls = "" } = Astro.props;
 // recipe slugs (e.g. recipe-yasha) have no icons on dotabuff's CDN;
 // render the finished item's icon instead
-const isRecipe = slug.startsWith("recipe-");
-const icon = isRecipe ? slug.slice(7) : slug;
-const title = isRecipe ? `Recipe: ${name ?? slug}` : (name ?? slug);
+const isRecipe = (slug ?? "").startsWith("recipe-");
+const icon = isRecipe ? slug!.slice(7) : slug;
+const title = empty ? "empty build (no items)" : isRecipe ? `Recipe: ${name ?? slug}` : (name ?? slug);
+const h = Math.round(size * 0.727); // dotabuff item art is 88x64
 ---
-<img
-  src={`/assets/items/${icon}.jpg`}
-  alt={title}
-  title={title}
-  width={size}
-  height={size}
-  loading="lazy"
-  class={`icon-item ${cls}`}
-  onerror={`this.onerror=null;this.src='/assets/items/unknown.jpg'`}
-/>
+<span
+  class:list={["slot", onPlate && "slot--plate", empty && "slot--empty", cls]}
+  style={`width:${size}px;height:${h}px`}
+>
+  {!empty && (
+    <img
+      src={`/assets/items/${icon}.jpg`}
+      alt={title}
+      title={title}
+      loading="lazy"
+      onerror={`this.style.display='none'`}
+    />
+  )}
+</span>

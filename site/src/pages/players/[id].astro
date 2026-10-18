@@ -34,10 +34,10 @@ const buildRows = bh.rows.map((r) => ({
   icon_titles: r.items,
   value: r.count,
   right: `${r.count} (${bh.total ? Math.round((100 * r.count) / bh.total) : 0}%)`,
-  color: "#6cb6ff",
+  color: "#c8371d",
 }));
 if (bh.others > 0) {
-  buildRows.push({ value: bh.others, right: `${bh.others} (${bh.total ? Math.round((100 * bh.others) / bh.total) : 0}%)`, label: `${bh.unique - buildRows.length} other builds`, color: "#233047" });
+  buildRows.push({ value: bh.others, right: `${bh.others} (${bh.total ? Math.round((100 * bh.others) / bh.total) : 0}%)`, label: `${bh.unique - buildRows.length} other builds`, color: "#d5d9dd" });
 }
 const tally = (vals: (string | null | undefined)[]) => {
   const c = new Map<string, number>();
@@ -56,7 +56,7 @@ const modeRows: { label: string; matches: number }[] =
 const barTotal = (rows: { matches: number }[]) => rows.reduce((a, x) => a + x.matches, 0);
 const toRows = (rows: { label: string; matches: number }[], total: number) =>
   rows.map((x) => ({
-    label: x.label, value: x.matches, right: `${x.matches} (${total ? Math.round((100 * x.matches) / total) : 0}%)`, color: "#6cb6ff",
+    label: x.label, value: x.matches, right: `${x.matches} (${total ? Math.round((100 * x.matches) / total) : 0}%)`, color: "#c8371d",
   }));
 const regionBarRows = toRows(regionRows, barTotal(regionRows));
 const modeBarRows = toRows(modeRows, barTotal(modeRows));
@@ -165,25 +165,27 @@ if (monthKeys.length > 60) {
 // Monster Hunter event window (Nov 11 2025 – Feb 6 2026)
 const inEvent = (k: string) => k >= "2025-11" && k <= "2026-02";
 const bucketMax = Math.max(...buckets.map((b) => b.matches), 1);
-const barW = Math.max(5, Math.min(30, Math.floor(1100 / buckets.length)));
+const barW = Math.max(5, Math.min(22, Math.floor(1100 / buckets.length)));
 const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
 ---
 <Base title={o.name ?? String(p.account_id)} active="Players">
   <script is:inline src="/paged-table.js"></script>
-  <section class="card mb-5">
-    <div class="flex flex-wrap items-center gap-5">
-      <img src={`/assets/avatars/${p.account_id}.jpg`} alt={o.name} width="64" height="64" class="bg-panel2 object-cover" onerror={`this.onerror=null;this.src='/assets/avatars/default.jpg'`} />
+  <section class="border-b-2 border-ink pb-6">
+    <div class="flex flex-wrap items-start gap-5">
+      <img src={`/assets/avatars/${p.account_id}.jpg`} alt={o.name} width="72" height="72" class="flex-none bg-panel2 object-cover" onerror={`this.onerror=null;this.src='/assets/avatars/default.jpg'`} />
       <div class="min-w-0">
-        <h1 class="font-display text-2xl font-bold text-white">{o.name}</h1>
-        <div class="text-[12px] text-slate-400">
-          account {p.account_id} ·
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 class="text-[26px] font-extrabold leading-tight tracking-[-0.02em]">{o.name}</h1>
           {medalIcon !== null && (
-            <img src={`/assets/rank/rank_icon_${medalIcon}.png`} width="22" height="22" class="inline align-middle" alt={rank} />
+            <img src={`/assets/rank/rank_icon_${medalIcon}.png`} width="20" height="20" class="inline align-middle" alt={rank} />
           )}
-          {rank || "unranked"} · {s.first_match && <DateRange a={fmt(s.first_match)} b={fmt(s.last_match)} />}
-          {o.aliases.length ? ` · aliases: ${o.aliases.map((a) => a.alias).join(", ")}` : ""}
+          <span class="text-[12.5px] font-semibold text-ink-2">{rank || "unranked"}</span>
         </div>
-        <div class="mt-1 flex gap-3 text-[12px]">
+        <div class="tnum mt-1.5 text-[12px] text-ink-3">
+          account {p.account_id}{s.first_match && <> · <DateRange a={fmt(s.first_match)} b={fmt(s.last_match)} /></>}
+        </div>
+        {o.aliases.length ? <div class="mt-1 text-[12px] text-ink-3">aliases: {o.aliases.map((a) => a.alias).join(", ")}</div> : null}
+        <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
           <a href={`https://www.dotabuff.com/players/${p.account_id}`} target="_blank" rel="noopener">dotabuff ↗</a>
           <a href={`https://steamcommunity.com/profiles/[U:1:${p.account_id}]`} target="_blank" rel="noopener">steam ↗</a>
           <a href={`https://www.opendota.com/players/${p.account_id}`} target="_blank" rel="noopener">opendota ↗</a>
@@ -192,69 +194,80 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
         </div>
       </div>
     </div>
-    <div class="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
+    <div class="mt-6 grid grid-cols-2 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
       <div>
-        <div class="stat-v text-radiant">{o.wins}–{o.losses}</div><div class="h-label">record (dotabuff)</div>
+        <div class="stat-v text-win">{o.wins}–{o.losses}</div><div class="h-label">record (dotabuff)</div>
         {s.turbo_matches > 0 && (
-          <div class="text-[10px] text-slate-500">+{s.turbo_matches} Turbo not counted</div>
+          <div class="text-[10px] text-ink-3">+{s.turbo_matches} Turbo not counted</div>
         )}
       </div>
-      <div><div class="stat-v text-radiant">{o.win_rate}%</div><div class="h-label">win rate</div></div>
-      <div><div class="stat-v">{rows.length}</div><div class="h-label">{fromLobby ? "verified matches" : "matches"}</div></div>
-      <div><div class="stat-v text-farm">{s.bot_games ?? 0}</div><div class="h-label">bot games</div></div>
-      <div><div class="stat-v">{p.playtime.bot_hours ?? 0}h</div><div class="h-label">bot playtime</div></div>
-      <div><div class="stat-v">{s.heroes.length}</div><div class="h-label">heroes played</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v text-win">{o.win_rate}%</div><div class="h-label">win rate</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v">{rows.length}</div><div class="h-label">{fromLobby ? "verified matches" : "matches"}</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v text-signal-ink">{s.bot_games ?? 0}</div><div class="h-label">bot games</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v">{p.playtime.bot_hours ?? 0}h</div><div class="h-label">bot playtime</div></div>
+      <div class="border-l border-rule pl-4"><div class="stat-v">{s.heroes.length}</div><div class="h-label">heroes played</div></div>
     </div>
   </section>
 
-  <div class="grid gap-5 lg:grid-cols-3">
-    <section class="card"><h2 class="h-label mb-3">Item builds in bot games{bh.total ? ` (${bh.unique} unique)` : ""}</h2><div class="max-h-[310px] overflow-auto pr-2 [scrollbar-gutter:stable]"><BarList rows={buildRows} max={bh.total || 1} /></div></section>
-    <section class="card"><h2 class="h-label mb-3">Regions</h2><BarList rows={regionBarRows} max={barTotal(regionRows) || 1} /></section>
-    <section class="card"><h2 class="h-label mb-3">Game modes</h2><BarList rows={modeBarRows} max={barTotal(modeRows) || 1} /></section>
+  <div class="mt-8 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div class="border-t-2 border-ink pt-3">
+      <h2 class="text-[13px] font-bold">Item builds in bot games{bh.total ? ` · ${bh.unique} unique` : ""}</h2>
+      <div class="mt-3 max-h-[340px] overflow-auto pr-2 [scrollbar-gutter:stable]"><BarList rows={buildRows} max={bh.total || 1} /></div>
+    </div>
+    <div class="space-y-6">
+      <div class="border-t-2 border-ink pt-3">
+        <h2 class="text-[13px] font-bold">Regions</h2>
+        <div class="mt-3"><BarList rows={regionBarRows} max={barTotal(regionRows) || 1} /></div>
+      </div>
+      <div class="border-t-2 border-ink pt-3">
+        <h2 class="text-[13px] font-bold">Game modes</h2>
+        <div class="mt-3"><BarList rows={modeBarRows} max={barTotal(modeRows) || 1} /></div>
+      </div>
+    </div>
   </div>
 
-  <section class="card mt-5">
-    <h2 class="h-label mb-3">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · verified games" : ""}</h2>
-    <div class="flex h-40 items-end px-1">
+  <section class="mt-10 border-t-2 border-ink pt-3">
+    <h2 class="text-[13px] font-bold">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · verified games" : ""}</h2>
+    <div class="mt-4 flex h-40 items-end px-1">
       {buckets.map((b, i) => {
         const h = Math.max(3, Math.round(120 * b.matches / bucketMax));
         const farmH = b.matches ? Math.round(h * b.stacked / b.matches) : 0;
                 const tipPos = i === 0 ? "left-0" : i >= buckets.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
         return (
           <div class="group relative flex flex-col justify-end" style={`width:${barW}px;margin-right:${barW > 10 ? 2 : 1}px`}>
-            <div class="flex flex-col justify-end transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;border-bottom:${inEvent(b.key) ? "2px solid #e5c15a" : "none"}`}>
-              <div style={`height:${farmH}px;background:#6cb6ff`}></div>
-              <div style={`height:${Math.max(h - farmH, 0)}px;background:#233047`}></div>
+            <div class="flex flex-col justify-end transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;border-bottom:${inEvent(b.key) ? "2px solid #8a6d1d" : "none"}`}>
+              <div style={`height:${farmH}px;background:#c8371d`}></div>
+              <div style={`height:${Math.max(h - farmH, 0)}px;background:#d5d9dd`}></div>
             </div>
             {i % labelEvery === 0 && (
               <div class="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-slate-500 transition-colors group-hover:text-slate-300">{b.label}</div>
             )}
             <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
               <span class="font-semibold text-white">{b.label}</span>
-              <span class="text-slate-400"> · {b.matches} games · <span style="color:#6cb6ff">{b.stacked} bot games</span></span>
+              <span class="text-slate-400"> · {b.matches} games · <span style="color:#c8371d">{b.stacked} bot games</span></span>
             </div>
           </div>
         );
       })}
     </div>
     <div class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-slate-500">
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#6cb6ff"></span> Bot games</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#233047"></span> Other games</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#c8371d"></span> Bot games</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#d5d9dd"></span> Other games</span>
       <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-gold"></span> Monster Hunter event</span>
     </div>
   </section>
 
-  <section class="card mt-5">
-    <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="h-label">Matches ({rows.length})</h2>
+  <section class="mt-10 border-t-2 border-ink pt-3">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-[13px] font-bold">Matches ({rows.length})</h2>
       <div class="flex items-center gap-2">
-        <label class="flex items-center gap-1.5 border border-edge bg-abyss px-2 h-[30px] text-[12px] text-slate-300 cursor-pointer hover:text-slate-200 transition-colors" title="only matches with a local match page (deep-scraped lobbies); others link to opendota">
+        <label class="flex h-[30px] cursor-pointer items-center gap-1.5 border border-rule bg-sheet px-2 text-[12px] text-ink-2 transition-colors hover:text-ink" title="only matches with a local match page (deep-scraped lobbies); others link to opendota">
           <input id="m-scraped" type="checkbox" class="tcheck" />
           scraped matches
         </label>
         <input id="m-search" type="search" placeholder="search…" autocomplete="off"
-          class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-        <select id="m-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+          class="h-[30px] w-44 px-2 py-1 text-[12px]" />
+        <select id="m-size" class="h-[30px] px-1 text-[12px]">
           <option value="25">25</option><option value="50">50</option><option value="100">100</option>
         </select>
       </div>
@@ -273,9 +286,9 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
       <span id="m-count"></span>
       <div class="flex items-center gap-2">
-        <button id="m-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
-        <span id="m-page"></span>
-        <button id="m-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+        <button id="m-prev" class="btn btn-ghost" disabled>‹ prev</button>
+        <span id="m-page" class="tnum"></span>
+        <button id="m-next" class="btn btn-ghost" disabled>next ›</button>
       </div>
     </div>
       <script is:inline>
@@ -289,8 +302,8 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
             `<img src="/assets/items/${i.slug}.jpg" width="24" height="24" loading="lazy" title="${e(i.slug)}" alt="" />`).join("");
           const mid = m.match_id;
           const link = m.scraped
-            ? `<a href="/matches/${mid}" class="tabular-nums">${e((m.date || "").slice(0, 10))}</a>`
-            : `<a href="https://www.opendota.com/matches/${mid}" target="_blank" rel="noopener" class="tabular-nums text-slate-500 hover:text-slate-300" title="not deep-scraped — opens opendota">${e((m.date || "").slice(0, 10))}</a>`;
+            ? `<a href="/matches/${mid}" class="tnum no-underline hover:underline">${e((m.date || "").slice(0, 10))}</a>`
+            : `<a href="https://www.opendota.com/matches/${mid}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="not deep-scraped — opens opendota">${e((m.date || "").slice(0, 10))}</a>`;
           return `<tr>
             <td class="whitespace-nowrap text-slate-400">${link}</td>
             <td class="whitespace-nowrap"><span class="flex items-center gap-2">${m.hero_slug ? `<img src="/assets/heroes/${m.hero_slug}.jpg" width="30" height="17" />` : ""}${e(m.hero || "—")}</span></td>

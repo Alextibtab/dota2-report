@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import buildsData from "../../data/builds.json";
 import DebugExclude from "../../components/DebugExclude.astro";
+import ItemIcon from "../../components/ItemIcon.astro";
 
 export function getStaticPaths() {
   // single-appearance builds link straight to their match instead
@@ -10,75 +11,89 @@ export function getStaticPaths() {
     .map((b) => ({ params: { id: b.id }, props: { b } }));
 }
 const { b } = Astro.props;
+const slots = b.items.length ? b.items : Array(6).fill("");
 ---
 <Base title={`Build ${b.id}`} active="Overview">
   <script is:inline src="/paged-table.js"></script>
-  <section class="card mb-5">
-    <div class="flex flex-wrap items-center gap-4">
-      <div class="flex min-h-[30px] flex-wrap items-center gap-1">
-        {b.items.map((s, i) => (
-          <img src={`/assets/items/${s}.jpg`} width="30" height="30" loading="lazy" title={b.names[i] ?? s} alt="" />
-        ))}
-        {b.items.length === 0 && Array.from({ length: 6 }, () => (
-          <span class="inline-block h-[30px] w-[30px] bg-panel2 border border-edge" title="empty build"></span>
-        ))}
+
+  <section class="plate px-5 py-5 sm:px-7">
+    <div class="flex flex-wrap items-center gap-x-7 gap-y-4">
+      <span class="flex gap-[3px]">
+        {slots.map((s, i) => <ItemIcon slug={s || undefined} empty={!s} onPlate size={42} name={b.names[i]} />)}
+      </span>
+      <div>
+        <h1 class="text-[20px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">Final build</h1>
+        <div class="tnum mt-1.5 text-[11.5px] text-plate-ink-2">build {b.id}</div>
       </div>
-      <h1 class="font-display text-xl font-bold text-white">Item build <span class="text-slate-400 text-sm">{b.id}</span></h1>
-      <DebugExclude kind="build" id={b.id} />
+      <div class="ml-auto">
+        <DebugExclude kind="build" id={b.id} />
+      </div>
     </div>
-    <div class="mt-4 grid grid-cols-2 gap-5 sm:grid-cols-3">
-      <div><div class="stat-v text-farm">{b.count.toLocaleString("en-US")}</div><div class="h-label">times seen in game</div></div>
-      <div><div class="stat-v">{b.unique_matches.toLocaleString("en-US")}</div><div class="h-label">games</div></div>
-      <div><div class="stat-v">{b.accounts.toLocaleString("en-US")}</div><div class="h-label">accounts</div></div>
+    <div class="mt-6 grid max-w-[560px] grid-cols-3 gap-6">
+      <div>
+        <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.count.toLocaleString("en-US")}</div>
+        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">times seen</div>
+      </div>
+      <div>
+        <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.unique_matches.toLocaleString("en-US")}</div>
+        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">games</div>
+      </div>
+      <div>
+        <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.accounts.toLocaleString("en-US")}</div>
+        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts</div>
+      </div>
     </div>
   </section>
 
-  <div class="grid gap-5 xl:grid-cols-[2fr_1fr]">
-    <section class="card">
+  <div class="mt-8 grid gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <section class="border-t-2 border-ink pt-3">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="h-label">Games with this build ({b.unique_matches.toLocaleString("en-US")})</h2>
+        <h2 class="text-[13px] font-bold">Games with this build ({b.unique_matches.toLocaleString("en-US")})</h2>
         <div class="flex items-center gap-2">
-          <input id="bm-search" type="search" placeholder="filter…" autocomplete="off"
-            class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-          <select id="bm-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+          <input id="bm-search" type="search" placeholder="filter…" autocomplete="off" class="h-[30px] w-44 px-2 py-1 text-[12px]" />
+          <select id="bm-size" class="h-[30px] px-1 text-[12px]">
             <option value="25">25</option><option value="50">50</option><option value="100">100</option>
           </select>
         </div>
       </div>
-      <table class="data">
-        <thead><tr><th>Date</th><th>Match</th><th>Region</th><th>Mode</th><th>Duration</th><th>Result</th><th>Players</th></tr></thead>
-        <tbody id="bm-tbody"></tbody>
-      </table>
-      <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-        <span id="bm-count"></span>
+      <div class="max-h-[640px] overflow-auto">
+        <table class="data">
+          <thead><tr><th>Date</th><th>Match</th><th>Region</th><th>Mode</th><th class="text-right">Duration</th><th>Winner</th><th class="text-right">Players</th></tr></thead>
+          <tbody id="bm-tbody"></tbody>
+        </table>
+      </div>
+      <div class="mt-3 flex items-center justify-between text-[11.5px] text-ink-3">
+        <span id="bm-count" class="tnum"></span>
         <div class="flex items-center gap-2">
-          <button id="bm-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
-          <span id="bm-page"></span>
-          <button id="bm-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+          <button id="bm-prev" class="btn btn-ghost" disabled>‹ prev</button>
+          <span id="bm-page" class="tnum"></span>
+          <button id="bm-next" class="btn btn-ghost" disabled>next ›</button>
         </div>
       </div>
     </section>
-    <section class="card">
+
+    <section class="border-t-2 border-ink pt-3">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="h-label">Accounts (<span id="ba-total">…</span>)</h2>
+        <h2 class="text-[13px] font-bold">Accounts (<span id="ba-total" class="tnum">…</span>)</h2>
         <div class="flex items-center gap-2">
-          <input id="ba-search" type="search" placeholder="find player…" autocomplete="off"
-            class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-          <select id="ba-size" class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+          <input id="ba-search" type="search" placeholder="find player…" autocomplete="off" class="h-[30px] w-44 px-2 py-1 text-[12px]" />
+          <select id="ba-size" class="h-[30px] px-1 text-[12px]">
             <option value="25">25</option><option value="50">50</option><option value="100">100</option>
           </select>
         </div>
       </div>
-      <table class="data">
-        <thead><tr><th>Player</th><th>Games</th></tr></thead>
-        <tbody id="ba-tbody"></tbody>
-      </table>
-      <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-        <span id="ba-count"></span>
+      <div class="max-h-[640px] overflow-auto">
+        <table class="data">
+          <thead><tr><th>Player</th><th class="text-right">Games</th></tr></thead>
+          <tbody id="ba-tbody"></tbody>
+        </table>
+      </div>
+      <div class="mt-3 flex items-center justify-between text-[11.5px] text-ink-3">
+        <span id="ba-count" class="tnum"></span>
         <div class="flex items-center gap-2">
-          <button id="ba-prev" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
-          <span id="ba-page"></span>
-          <button id="ba-next" class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+          <button id="ba-prev" class="btn btn-ghost" disabled>‹ prev</button>
+          <span id="ba-page" class="tnum"></span>
+          <button id="ba-next" class="btn btn-ghost" disabled>next ›</button>
         </div>
       </div>
     </section>
@@ -101,19 +116,19 @@ const { b } = Astro.props;
           page: document.getElementById("bm-page"),
           rows: matches,
           rowHtml: (m) => `<tr>
-            <td class="whitespace-nowrap text-slate-400 tabular-nums">${m.date ? m.date.slice(0, 10) : "—"}</td>
+            <td class="tnum whitespace-nowrap text-ink-3">${m.date ? m.date.slice(0, 10) : "—"}</td>
             <td class="whitespace-nowrap">${
               m.scraped
-                ? `<a href="/matches/${m.match_id}" class="tabular-nums">${m.match_id}</a>`
-                : `<a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="tabular-nums text-slate-500 hover:text-slate-300" title="not deep-scraped — opens opendota">${m.match_id}</a>`
+                ? `<a href="/matches/${m.match_id}" class="tnum no-underline hover:underline">${m.match_id}</a>`
+                : `<a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="not deep-scraped — opens opendota">${m.match_id}</a>`
             }</td>
-            <td class="text-slate-400">${e(m.region ?? "—")}</td>
-            <td class="text-slate-400">${e(m.mode ?? "—")}</td>
-            <td class="tabular-nums text-slate-400">${e(m.duration ?? "—")}</td>
+            <td class="text-ink-2">${e(m.region ?? "—")}</td>
+            <td class="text-ink-2">${e(m.mode ?? "—")}</td>
+            <td class="tnum text-right text-ink-2">${e(m.duration ?? "—")}</td>
             <td class="${m.radiant_win === true ? "win" : m.radiant_win === false ? "loss" : ""}">${e(m.winner ?? "—")}</td>
-            <td class="tabular-nums text-farm">${m.players}</td>
+            <td class="tnum text-right font-semibold text-signal-ink">${m.players}</td>
           </tr>`,
-          emptyHtml: `<tr><td colspan="7" class="text-slate-500">no matches match</td></tr>`,
+          emptyHtml: `<tr><td colspan="7" class="text-ink-3">no matches match</td></tr>`,
           searchOf: (m) => `${m.match_id} ${m.region || ""} ${m.mode || ""} ${m.date || ""}`.toLowerCase(),
         });
         T.init({
@@ -127,11 +142,11 @@ const { b } = Astro.props;
           rows: accounts,
           rowHtml: (a) => `<tr>
             <td>${a.name
-              ? `<a href="/players/${a.account_id}" class="hover:text-slate-200">${e(a.name)}</a>`
-              : `<a href="https://www.dotabuff.com/players/${a.account_id}" target="_blank" rel="noopener" class="tabular-nums text-slate-500 hover:text-slate-300" title="no dossier — opens dotabuff">${a.account_id}</a>`}</td>
-            <td class="tabular-nums text-farm font-semibold">${a.games.toLocaleString("en-US")}</td>
+              ? `<a href="/players/${a.account_id}" class="no-underline hover:underline">${e(a.name)}</a>`
+              : `<a href="https://www.dotabuff.com/players/${a.account_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="no dossier — opens dotabuff">${a.account_id}</a>`}</td>
+            <td class="tnum text-right font-semibold text-signal-ink">${a.games.toLocaleString("en-US")}</td>
           </tr>`,
-          emptyHtml: `<tr><td colspan="2" class="text-slate-500">no accounts match</td></tr>`,
+          emptyHtml: `<tr><td colspan="2" class="text-ink-3">no accounts match</td></tr>`,
           searchOf: (a) => `${a.account_id} ${a.name || ""}`.toLowerCase(),
         });
       });

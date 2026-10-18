@@ -24,7 +24,7 @@ const list = campaigns.campaigns.slice().reverse();
           ? ` <span class="text-slate-500" title="also includes archived bot-signature games inside this campaign's window">+${arch} archived</span>`
           : "";
         return `<tr>
-          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
+          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover grayscale" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
           <td class="tabular-nums text-farm font-semibold">${a.games}${tag}</td>
           <td class="tabular-nums text-slate-400">${a.hours}h</td>
         </tr>`;
@@ -41,9 +41,9 @@ const list = campaigns.campaigns.slice().reverse();
       },
     };
   </script>
-  <section class="card mb-5">
-    <h1 class="font-display text-xl font-bold text-white">Botting campaigns</h1>
-    <p class="mt-1 max-w-3xl text-[13px] leading-relaxed text-slate-400">
+  <section class="border-b-2 border-ink pb-4">
+    <h1 class="text-[20px] font-extrabold tracking-[-0.015em]">Botting campaigns</h1>
+    <p class="mt-2 max-w-[84ch] text-[13.5px] leading-relaxed text-ink-2">
       Classified bot games grouped into campaigns: consecutive activity split at gaps
       longer than a week. Each campaign shows a daily snapshot, every game, the accounts
       involved and the playtime they accrued within the period.
@@ -56,47 +56,47 @@ const list = campaigns.campaigns.slice().reverse();
     // scale each campaign against its own busiest day
     const maxDay = Math.max(...c.daily.map((d) => d.lobbies), 1);
     return (
-      <section class="card mb-5">
+      <section class="mt-10 border-t-2 border-ink pt-4">
         <div class="flex flex-wrap items-baseline gap-3">
-          <h2 class="font-display text-lg font-bold text-white">Campaign {c.id} — {c.label}</h2>
-          <DateRange a={c.first_day} b={c.last_day} />
+          <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Campaign {c.id} — {c.label}</h2>
+          <span class="tnum text-[12.5px] text-ink-3"><DateRange a={c.first_day} b={c.last_day} /></span>
         </div>
-        <div class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
-          <div><div class="stat-v text-farm">{c.lobbies}</div><div class="h-label">games</div></div>
-          <div><div class="stat-v">{c.accounts.length}</div><div class="h-label">accounts</div></div>
-          <div><div class="stat-v">{c.hours}h</div><div class="h-label" title="summed playtime across all participating accounts">player-hours</div></div>
-          <div><div class="stat-v">{c.anonymous_slots}</div><div class="h-label">anonymous slots</div></div>
-          <div><div class="stat-v">{c.daily.length}</div><div class="h-label">days spanned</div></div>
+        <div class="mt-4 grid grid-cols-2 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div><div class="stat-v text-signal-ink">{c.lobbies.toLocaleString("en-US")}</div><div class="h-label">games</div></div>
+          <div class="sm:border-l sm:border-rule sm:pl-4"><div class="stat-v">{c.accounts.length.toLocaleString("en-US")}</div><div class="h-label">accounts</div></div>
+          <div class="border-l border-rule pl-4"><div class="stat-v">{c.hours >= 10000 ? `${Math.round(c.hours / 1000)}k` : Math.round(c.hours).toLocaleString("en-US")}h</div><div class="h-label" title="summed playtime across all participating accounts">player-hours</div></div>
+          <div class="sm:border-l sm:border-rule sm:pl-4"><div class="stat-v">{c.anonymous_slots.toLocaleString("en-US")}</div><div class="h-label">anonymous slots</div></div>
+          <div class="border-l border-rule pl-4"><div class="stat-v">{c.daily.length}</div><div class="h-label">days spanned</div></div>
         </div>
 
-        <h3 class="h-label mt-5 mb-3">Daily snapshot</h3>
-        <div class="flex h-28 items-end px-1">
+        <h3 class="mt-6 mb-3 text-[13px] font-bold">Daily snapshot</h3>
+        <div class="mb-6 flex h-28 items-end px-1">
           {c.daily.map((d, i) => {
             const h = Math.max(2, Math.round(100 * d.lobbies / maxDay));
             const tipPos = i === 0 ? "left-0" : i >= c.daily.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
             const inEvent = d.day >= EV_START && d.day <= EV_END;
             return (
               <div class="group relative shrink-0" style={`width:${barW}px;margin-right:${barW > 8 ? 1 : 0}px`}>
-                <div class="transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;background:${d.lobbies ? "#6cb6ff" : "#233047"};border-bottom:${inEvent ? "2px solid #e5c15a" : "none"}`}></div>
+                <div class="transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;background:${d.lobbies ? "#c8371d" : "#d5d9dd"};border-bottom:${inEvent ? "2px solid #8a6d1d" : "none"}`}></div>
                 {i % labelEvery === 0 && (
-                  <div class="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-slate-500 transition-colors group-hover:text-slate-300">{d.day}</div>
+                  <div class="tnum absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-ink-3 transition-colors group-hover:text-ink">{d.day}</div>
                 )}
-                <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
-                  <span class="font-semibold text-white">{d.day}</span>
-                  <span class="text-slate-400"> · {d.lobbies} games</span>
+                <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm ${tipPos}`}>
+                  <span class="tnum font-bold">{d.day}</span>
+                  <span class="text-ink-3"> · {d.lobbies} games</span>
                 </div>
               </div>
             );
           })}
         </div>
 
-        <section class="mt-5">
+        <section class="mt-7">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="h-label">Accounts ({c.accounts.length})</h3>
+            <h3 class="text-[13px] font-bold">Accounts <span class="font-semibold text-ink-3">({c.accounts.length})</span></h3>
             <div class="flex items-center gap-2">
               <input data-acc-search={c.id} type="search" placeholder="search…" autocomplete="off"
-                class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-              <select data-acc-size={c.id} class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+                class="h-[30px] w-44 px-2 py-1 text-[12px]" />
+              <select data-acc-size={c.id} class="h-[30px] px-1 text-[12px]">
                 <option value="25">25</option><option value="50">50</option><option value="100">100</option>
               </select>
             </div>
@@ -108,23 +108,23 @@ const list = campaigns.campaigns.slice().reverse();
               <tbody data-acc-tbody={c.id}></tbody>
             </table>
           </div>
-          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+          <div class="mt-2 flex items-center justify-between text-[11.5px] text-ink-3">
             <span data-acc-count={c.id}></span>
             <div class="flex items-center gap-2">
-              <button data-acc-prev={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+              <button data-acc-prev={c.id} class="btn btn-ghost">‹ prev</button>
               <span data-acc-page={c.id}></span>
-              <button data-acc-next={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+              <button data-acc-next={c.id} class="btn btn-ghost">next ›</button>
             </div>
           </div>
         </section>
 
-        <section class="mt-5">
+        <section class="mt-7">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="h-label">Matches ({c.matches.length})</h3>
+            <h3 class="text-[13px] font-bold">Matches <span class="font-semibold text-ink-3">({c.matches.length})</span></h3>
             <div class="flex items-center gap-2">
               <input data-mat-search={c.id} type="search" placeholder="search…" autocomplete="off"
-                class="w-44 border border-edge bg-abyss px-2 py-1 text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:border-accent h-[30px]" />
-              <select data-mat-size={c.id} class="border border-edge bg-abyss px-1 text-[12px] text-slate-300 outline-none h-[30px]">
+                class="h-[30px] w-44 px-2 py-1 text-[12px]" />
+              <select data-mat-size={c.id} class="h-[30px] px-1 text-[12px]">
                 <option value="25">25</option><option value="50">50</option><option value="100">100</option>
               </select>
             </div>
@@ -135,12 +135,12 @@ const list = campaigns.campaigns.slice().reverse();
               <tbody data-mat-tbody={c.id}></tbody>
             </table>
           </div>
-          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+          <div class="mt-2 flex items-center justify-between text-[11.5px] text-ink-3">
             <span data-mat-count={c.id}></span>
             <div class="flex items-center gap-2">
-              <button data-mat-prev={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">‹ prev</button>
+              <button data-mat-prev={c.id} class="btn btn-ghost">‹ prev</button>
               <span data-mat-page={c.id}></span>
-              <button data-mat-next={c.id} class="border border-edge px-2 py-0.5 text-slate-300 disabled:opacity-40">next ›</button>
+              <button data-mat-next={c.id} class="btn btn-ghost">next ›</button>
             </div>
           </div>
         </section>
@@ -154,7 +154,7 @@ const list = campaigns.campaigns.slice().reverse();
       const accountsRow = (a) => {
         const name = a.name || String(a.account_id);
         return `<tr>
-          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
+          <td class="whitespace-nowrap"><a href="/players/${a.account_id}" class="inline-flex items-center gap-1.5 min-w-0 no-underline"><img src="/assets/avatars/${a.account_id}.jpg" width="22" height="22" loading="lazy" class="bg-panel2 object-cover grayscale" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'"><span class="text-slate-200 transition-colors hover:text-white max-w-[160px] truncate">${e(name)}</span></a></td>
           <td class="tabular-nums text-farm font-semibold">${a.games}</td>
           <td class="tabular-nums text-slate-400">${a.hours}h</td>
         </tr>`;
