@@ -45,7 +45,7 @@ python3 scraper.py network 811754290
 
 # 6. scrape every collated player's profile (resumable, ~40s each)
 python3 scraper.py scrape-network 811754290 --min-games 1
-#    --probe initializes dossiers fast (overview + first page); --tabs also
+#    --probe initializes profiles fast (overview + first page); --tabs also
 #    archives records/heroes/items/trends/scenarios/achievements/activity
 
 # 7. re-enrich matches that still have anonymous roster slots (OpenDota

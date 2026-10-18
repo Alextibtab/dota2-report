@@ -143,7 +143,7 @@ const slots = b.items.length ? b.items : Array(6).fill("");
           rowHtml: (a) => `<tr>
             <td>${a.name
               ? `<a href="/players/${a.account_id}" class="no-underline hover:underline">${e(a.name)}</a>`
-              : `<a href="https://www.dotabuff.com/players/${a.account_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="no dossier — opens dotabuff">${a.account_id}</a>`}</td>
+              : `<a href="https://www.dotabuff.com/players/${a.account_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="no profile — opens dotabuff">${a.account_id}</a>`}</td>
             <td class="tnum text-right font-semibold text-signal-ink">${a.games.toLocaleString("en-US")}</td>
           </tr>`,
           emptyHtml: `<tr><td colspan="2" class="text-ink-3">no accounts match</td></tr>`,

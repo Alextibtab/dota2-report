@@ -166,7 +166,7 @@ def scrape_player(account_id: int, client: DotabuffClient, max_pages: int = 50, 
             status = "complete"
             break
         if page >= max_pages:
-            # probe mode: dossier initialized with one page — the full archive
+            # probe mode: profile initialized with one page — the full archive
             # happens in a later pass; "probed" keeps it queued for that
             status = "probed" if probe else "max-depth"
             break
@@ -789,7 +789,7 @@ def cmd_scrape_network(args):
     # involved set (bot-side participation), exported by build_data — includes
     # accounts with zero signature games of their own (fillers in every era).
     # Private members
-    # fail their archive but the overview initializes their dossier.
+    # fail their archive but the overview initializes their profile.
     involved_file = ROOT / "data" / "network" / "involved.json"
     involved: set[int] = set()
     if involved_file.exists():
@@ -805,7 +805,7 @@ def cmd_scrape_network(args):
         if af.exists():
             try:
                 status = json.loads(af.read_text()).get("status")
-                # probed = dossier initialized but the full archive is pending
+                # probed = profile initialized but the full archive is pending
                 if status == "probed":
                     return "probed"
                 # complete (history exhausted) or max-depth (scraped to the
@@ -839,11 +839,11 @@ def cmd_scrape_network(args):
     # sweep targets: farmers (bot-signature evidence in verified lobbies, any
     # pattern: treads/drums/bracers/stacked/empty) plus every involved account
     # not yet archived — build_data's involved set covers all eras, so private
-    # accounts get their (failing) archive attempt and dossier initialization
+    # accounts get their (failing) archive attempt and profile initialization
     # automatically instead of requiring a manual profile scrape.
     excluded = _excluded()
     if args.probe:
-        # probe pass: every involved account without an initialized dossier
+        # probe pass: every involved account without an initialized profile
         targets = [
             e for e in registry
             if e["account_id"] in involved and archive_state(e) in ("missing", "probed")
@@ -857,7 +857,7 @@ def cmd_scrape_network(args):
         ][: args.limit or None]
     # prioritise: unarchived/probed accounts first — in probe mode these are
     # ~2 requests each (seconds per account, private or public), so every
-    # dossier initializes before any slow full archiving begins
+    # profile initializes before any slow full archiving begins
     def prio(e):
         state = archive_state(e)
         if state in ("missing", "probed"):
@@ -877,7 +877,7 @@ def cmd_scrape_network(args):
         state = archive_state(e)
         reason = {
             "missing": "not archived yet",
-            "probed": "dossier initialized — full archive pending",
+            "probed": "profile initialized — full archive pending",
             "empty": "empty archive (private profile?)",
             "capped": "legacy capped archive (re-archiving)",
         }.get(state, state)
@@ -1123,7 +1123,7 @@ def main():
     sn.add_argument("--limit", type=int, default=0, help="0 = no limit")
     sn.add_argument("--max-pages", type=int, default=10)
     sn.add_argument("--tabs", action="store_true", help="also archive records/heroes/items/etc (slower)")
-    sn.add_argument("--probe", action="store_true", help="overview + first matches page only: initialize dossiers fast")
+    sn.add_argument("--probe", action="store_true", help="overview + first matches page only: initialize profiles fast")
     add_common(sn)
     sn.set_defaults(fn=cmd_scrape_network)
 

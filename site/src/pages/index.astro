@@ -52,8 +52,8 @@ const tickIdx = tl.length
 const pctStr = (p: number) => (p >= 1 ? `${Math.round(p)}%` : p > 0 ? `${p.toFixed(1)}%` : "0%");
 const pctRows = (rows: { label?: string; value: number; icons?: string[]; icon_titles?: string[] }[], total: number) =>
   rows.map((r) => ({ ...r, right: `${r.value.toLocaleString("en-US")} (${total ? pctStr(100 * r.value / total) : "—"})` }));
-const modeRows = pctRows((agg.modes ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "#c8371d" })), t.bot_lobbies);
-const regionRows = pctRows((agg.regions ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "#c8371d" })), t.bot_lobbies);
+const modeRows = pctRows((agg.modes ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "var(--color-signal)" })), t.bot_lobbies);
+const regionRows = pctRows((agg.regions ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "var(--color-signal)" })), t.bot_lobbies);
 const MEDAL_ICON: Record<string, string> = {
   Uncalibrated: "/assets/rank/rank_icon_0.png",
   Herald: "/assets/rank/rank_icon_1.png", Guardian: "/assets/rank/rank_icon_2.png",
@@ -68,7 +68,7 @@ const rankRows = pctRows(rankSrc.map((r: any) => ({
   value: r.accounts,
   icons: MEDAL_ICON[r.label] ? [MEDAL_ICON[r.label]] : [],
   icon_titles: MEDAL_ICON[r.label] ? [r.label] : [],
-  color: "#17191d",
+  color: "var(--color-ink)",
 })), rankTotal);
 
 const heroBuilds = (bh.rows as any[]).slice(0, 6);
@@ -79,17 +79,17 @@ const topAccounts = network.players.slice(0, 12);
   <section class="plate px-5 py-6 sm:px-8 sm:py-8">
     <div class="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)] lg:gap-12">
       <div>
-        <p class="text-[11.5px] font-semibold text-plate-ink-2">
+        <p class="text-[11.5px] font-semibold text-plate-ink-2" data-anim="rise" style="--delay:0ms">
           Investigation · Dota 2 · US West · <span class="tnum">{span}</span>
         </p>
-        <h1 class="mt-3 max-w-[560px] text-[31px] font-extrabold leading-[1.04] tracking-[-0.022em] text-plate-ink sm:text-[37px]">
+        <h1 class="mt-3 max-w-[560px] text-[31px] font-extrabold leading-[1.04] tracking-[-0.022em] text-plate-ink sm:text-[37px]" data-anim="rise" style="--delay:70ms">
           Bot lobbies farming Dota game-hours, six pairs of boots at a time
         </h1>
-        <p class="lede mt-4 max-w-[540px] text-plate-ink-2">
+        <p class="lede mt-4 max-w-[540px] text-plate-ink-2" data-anim="rise" style="--delay:150ms">
           Accounts queue as two full parties, fill their item slots with Power Treads, and let the
           game run. Replay parsing confirms the 5-stack structure behind every archived lobby.
         </p>
-        <div class="mt-7 grid max-w-[560px] grid-cols-2 gap-6 sm:grid-cols-4">
+        <div class="mt-7 grid max-w-[560px] grid-cols-2 gap-6 sm:grid-cols-4" data-anim="rise" style="--delay:240ms">
           <div>
             <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.involved_players.toLocaleString("en-US")}</div>
             <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts involved</div>
@@ -114,8 +114,8 @@ const topAccounts = network.players.slice(0, 12);
           <p class="text-[11.5px] font-semibold text-plate-ink-2">Top builds by games — the signature</p>
           <a href="#builds" class="text-[11.5px] font-semibold text-plate-ink-2 no-underline hover:text-plate-ink">all {bh.unique} ↓</a>
         </div>
-        <div class="mt-3">
-          {heroBuilds.map((r) => {
+        <div class="mt-3" data-anim="bars">
+          {heroBuilds.map((r, i) => {
             const pct = 100 * r.count / (bh.total || 1);
             const slots = [...(r.items ?? []), ...Array(Math.max(0, 6 - (r.items ?? []).length)).fill("")];
             return (
@@ -125,7 +125,7 @@ const topAccounts = network.players.slice(0, 12);
                 </span>
                 <span class="tnum w-[76px] flex-none text-[13px] font-extrabold text-plate-ink">{r.count.toLocaleString("en-US")}</span>
                 <span class="h-[6px] min-w-0 flex-1 bg-white/10">
-                  <span class="block h-full bg-signal" style={`width:${pct.toFixed(2)}%`} />
+                  <span class="an-bar block h-full bg-signal" style={`width:${pct.toFixed(2)}%;--delay:${i * 70}ms`} />
                 </span>
                 <span class="tnum w-[46px] flex-none text-right text-[11.5px] text-plate-ink-2">{pct >= 1 ? Math.round(pct) : pct.toFixed(1)}%</span>
               </div>
@@ -221,7 +221,7 @@ const topAccounts = network.players.slice(0, 12);
       return `<div class="flex items-center gap-4 border-b border-rule py-[7px]">
         <span class="flex flex-none gap-[3px]">${icons}</span>
         <a href="${href}" class="tnum w-[96px] flex-none text-[13px] font-bold no-underline hover:text-signal-ink" title="${e(title)}">${r.count.toLocaleString("en-US")}</a>
-        <span class="h-[6px] min-w-0 flex-1 bg-[#dee2e6]"><span style="display:block;height:100%;background:#c8371d;width:${pct.toFixed(2)}%"></span></span>
+        <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="an-bar" style="display:block;height:100%;background:var(--color-signal);width:${pct.toFixed(2)}%"></span></span>
         <span class="tnum w-[56px] flex-none text-right text-[11.5px] text-ink-3">${pctLabel}%</span>
       </div>`;
     }
@@ -257,14 +257,14 @@ const topAccounts = network.players.slice(0, 12);
           </span>
         </div>
       )}
-      <div class="relative flex h-full items-end">
+      <div class="relative flex h-full items-end" data-anim="barsy">
         {tl.map((w, i) => {
           const h = w.lobbies ? Math.min(100, Math.max(3, Math.round(100 * Math.sqrt(w.lobbies / tlMax)))) : 2;
           const tipPos = i === 0 ? "left-0" : i >= tl.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
           return (
             <div class="group relative h-full shrink-0" style={`width:${barW}px;margin-right:${barW > 9 ? 1 : 0}px`}>
-              <div class="absolute bottom-0 w-full transition-[filter] duration-75 group-hover:brightness-125"
-                style={`height:${h}%;background:${w.lobbies ? "#c8371d" : "#d5d9dd"}`}></div>
+              <div class="an-bar absolute bottom-0 w-full"
+                style={`height:${h}%;background:${w.lobbies ? "var(--color-signal)" : "var(--color-bar-empty)"};--delay:${Math.min(i * 5, 500)}ms`}></div>
               <div class={`pointer-events-none absolute bottom-full z-10 mb-1 border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap opacity-0 shadow-sm transition-opacity duration-100 group-hover:opacity-100 ${tipPos}`}>
                 <span class="tnum font-bold">{w.week.slice(0, 10)}</span>
                 <span class="text-ink-3"> · {w.lobbies} games</span>
@@ -362,7 +362,7 @@ const topAccounts = network.players.slice(0, 12);
       item builds; party structure is confirmed by OpenDota replay parsing where the replay survives,
       and inferred from same-team grouping where it does not. Every raw page this report is built from
       is archived, and accounts that do not hold up under manual review are removed — see the
-      <a href="/players">player dossiers</a> and <a href="/stacks">stack evidence</a> for the game-by-game record.
+      <a href="/players">player profiles</a> and <a href="/stacks">stack evidence</a> for the game-by-game record.
     </p>
   </section>
 </Base>

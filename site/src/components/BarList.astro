@@ -15,28 +15,28 @@ interface Props {
 const { rows, max } = Astro.props;
 const cap = max ?? Math.max(...rows.map((r) => r.value), 1);
 ---
-<div class="space-y-3">
-  {rows.map((r) => (
+<div class="space-y-3" data-anim="bars">
+  {rows.map((r, i) => (
     <div>
       <div class="mb-1.5 flex items-baseline justify-between gap-3">
         <div class="flex min-h-[20px] flex-wrap items-center gap-1">
-          {r.icons?.map((s, i) => (
+          {r.icons?.map((s, k) => (
             s === "__blank" ? (
               <ItemIcon empty size={24} />
             ) : s.startsWith("/") ? (
               // absolute paths (starting with "/") are used verbatim (e.g. rank medals)
               <img src={s} width="24" height="24" loading="lazy"
-                class="shrink-0" title={r.icon_titles?.[i] ?? s} alt="" />
+                class="shrink-0" title={r.icon_titles?.[k] ?? s} alt="" />
             ) : (
-              <ItemIcon slug={s} name={r.icon_titles?.[i]} size={24} />
+              <ItemIcon slug={s} name={r.icon_titles?.[k]} size={24} />
             )
           ))}
           {r.label && <span class="ml-1 text-[12.5px] font-medium text-ink-2">{r.label}</span>}
         </div>
         <span class="tnum shrink-0 text-[12px] font-semibold text-ink-2">{r.right ?? r.value}</span>
       </div>
-      <div class="h-[6px] bg-[#dee2e6]">
-        <div class="h-full" style={`width:${Math.round(100 * r.value / cap)}%;min-width:${r.value > 0 ? 2 : 0}px;background:${r.color ?? "#17191d"}`} />
+      <div class="h-[6px] bg-track">
+        <div class="an-bar h-full" style={`width:${Math.round(100 * r.value / cap)}%;min-width:${r.value > 0 ? 2 : 0}px;background:${r.color ?? "var(--color-ink)"};--delay:${Math.min(i * 45, 500)}ms`} />
       </div>
     </div>
   ))}

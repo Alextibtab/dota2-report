@@ -38,6 +38,18 @@
   --color-loss: #8e2f24;
   --color-event: #8a6d1d;
 
+  /* chart surfaces */
+  --color-track: #dee2e6;
+  --color-bar-empty: #d5d9dd;
+
+  /* soft surfaces and text */
+  --color-prose: #2b3138;
+  --color-hover-row: #f5f6f7;
+  --color-hover-sheet: #fcfcfd;
+  --color-signal-edge: #e8b6ab;
+  --color-win-wash: #e2f0e7;
+  --color-win-edge: #a9cdb8;
+
   /* legacy names used by un-migrated markup and /live — mapped onto
      the new palette so every page flips together */
   --color-abyss: #eef0f2;
@@ -108,12 +120,12 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #b9bfc6 transparent;
+    scrollbar-color: var(--color-rule) transparent;
   }
   *::-webkit-scrollbar { height: 10px; width: 10px; }
   *::-webkit-scrollbar-track { background: transparent; }
-  *::-webkit-scrollbar-thumb { background: #c3c8ce; border: 2px solid var(--color-paper); }
-  *::-webkit-scrollbar-thumb:hover { background: #a5abb2; }
+  *::-webkit-scrollbar-thumb { background: var(--color-rule); border: 2px solid var(--color-paper); }
+  *::-webkit-scrollbar-thumb:hover { background: var(--color-ink-3); }
 }
 
 @layer components {
@@ -129,7 +141,7 @@
   }
   .card-interactive:hover {
     border-color: var(--color-ink-3);
-    background: #fcfcfd;
+    background: var(--color-hover-sheet);
   }
 
   /* dark slab: hero, scoreboard headers */
@@ -187,7 +199,7 @@
     font-family: var(--font-serif);
     font-size: 16.5px;
     line-height: 1.65;
-    color: #2b3138;
+    color: var(--color-prose);
   }
   .tnum {
     font-variant-numeric: tabular-nums;
@@ -204,8 +216,8 @@
     border: 1px solid currentColor;
     white-space: nowrap;
   }
-  .pill-farm { color: var(--color-signal-ink); background: var(--color-signal-wash); border-color: #e8b6ab; }
-  .pill-real { color: var(--color-win); background: #e2f0e7; border-color: #a9cdb8; }
+  .pill-farm { color: var(--color-signal-ink); background: var(--color-signal-wash); border-color: var(--color-signal-edge); }
+  .pill-real { color: var(--color-win); background: var(--color-win-wash); border-color: var(--color-win-edge); }
   .pill-neutral { color: var(--color-ink-2); background: var(--color-panel2); border-color: var(--color-rule); }
 
   /* ---- tables ---- */
@@ -231,7 +243,7 @@
     vertical-align: middle;
   }
   table.data tbody tr:hover td {
-    background: #f5f6f7;
+    background: var(--color-hover-row);
   }
   td.win { color: var(--color-win); font-weight: 600; }
   td.loss { color: var(--color-loss); font-weight: 600; }
@@ -289,4 +301,127 @@
   .desc b { color: var(--color-ink); font-weight: 600; }
   .note { font-size: 12px; color: var(--color-ink-2); }
   .status { font-weight: 700; font-size: 11px; letter-spacing: 0.06em; }
+}
+
+/* ================================================================
+   Dark mode — the same case file at night. Values are applied by
+   the head script (`html.dark`); the toggle lives in the header.
+   ================================================================ */
+
+.dark {
+  --color-paper: #131518;
+  --color-sheet: #1b1e23;
+  --color-ink: #e9ebee;
+  --color-ink-2: #a9afb8;
+  --color-ink-3: #7d848e;
+  --color-rule: #343941;
+
+  --color-plate: #0d0f12;
+  --color-plate-2: #1a1d22;
+  --color-plate-ink: #eaecf0;
+  --color-plate-ink-2: #a5abb4;
+  --color-plate-rule: #2c3138;
+
+  --color-signal: #e0523a;
+  --color-signal-ink: #f2836c;
+  --color-signal-wash: #381812;
+  --color-win: #5fbe8b;
+  --color-loss: #d97b6d;
+  --color-event: #c9a13d;
+
+  --color-track: #262a30;
+  --color-bar-empty: #2c3138;
+
+  --color-prose: #c9cfd7;
+  --color-hover-row: #20242a;
+  --color-hover-sheet: #22262c;
+  --color-signal-edge: #6e3327;
+  --color-win-wash: #16301f;
+  --color-win-edge: #2f5c42;
+
+  /* legacy aliases follow */
+  --color-abyss: #131518;
+  --color-panel: #1b1e23;
+  --color-panel2: #23272d;
+  --color-edge: #343941;
+  --color-farm: #e0523a;
+  --color-radiant: #5fbe8b;
+  --color-dire: #d97b6d;
+  --color-gold: #c9a13d;
+  --color-accent: #e0523a;
+
+  /* tailwind defaults follow */
+  --color-white: #e9ebee;
+  --color-slate-100: #131518;
+  --color-slate-200: #d7dbe0;
+  --color-slate-300: #b7bdc6;
+  --color-slate-400: #a0a7b0;
+  --color-slate-500: #868d97;
+  --color-slate-600: #6c737d;
+  --color-slate-700: #565c65;
+  --color-sky-200: #e9ebee;
+}
+
+/* inventory cells on dark paper need their lighter edge */
+.dark .slot { outline-color: var(--color-plate-rule); }
+
+/* theme toggle shows the target theme's icon */
+html:not(.dark) .icon-sun { display: none; }
+html.dark .icon-moon { display: none; }
+
+/* cross-fade the whole page while the theme changes */
+html.theme-anim * {
+  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
+}
+
+/* ================================================================
+   Motion. One orchestrated entrance per view, plus bar reveals —
+   never decoration. All of it is off for reduced-motion users and
+   invisible to no-JS users (states hang off html.js).
+   ================================================================ */
+
+@layer components {
+  html.js [data-anim="rise"] {
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 550ms cubic-bezier(0.2, 0.7, 0.2, 1), transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--delay, 0ms);
+  }
+  html.js [data-anim="rise"].is-in {
+    opacity: 1;
+    transform: none;
+  }
+
+  html.js [data-anim="bars"] .an-bar {
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--delay, 0ms);
+  }
+  html.js [data-anim="bars"].is-in .an-bar {
+    transform: scaleX(1);
+  }
+
+  html.js [data-anim="barsy"] .an-bar {
+    transform: scaleY(0);
+    transform-origin: bottom center;
+    transition: transform 650ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--delay, 0ms);
+  }
+  html.js [data-anim="barsy"].is-in .an-bar {
+    transform: scaleY(1);
+  }
+
+  .btn:active { transform: translateY(1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js [data-anim="rise"],
+  html.js [data-anim="bars"] .an-bar,
+  html.js [data-anim="barsy"] .an-bar {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  html.theme-anim * { transition: none !important; }
 }

@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live jobs · Smurf Report</title>
+<script>
+  // follow the report's saved theme (or the OS setting) so /live matches
+  (function () {
+    var root = document.documentElement;
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    var saved = null;
+    try { saved = localStorage.getItem("theme"); } catch (e) { /* private mode */ }
+    var t = saved || (mq.matches ? "dark" : "light");
+    root.classList.toggle("dark", t === "dark");
+    root.classList.toggle("light", t !== "dark");
+  })();
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>/*__TAILWIND__*/
   @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.3 } }

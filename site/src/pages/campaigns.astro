@@ -70,14 +70,14 @@ const list = campaigns.campaigns.slice().reverse();
         </div>
 
         <h3 class="mt-6 mb-3 text-[13px] font-bold">Daily snapshot</h3>
-        <div class="mb-6 flex h-28 items-end px-1">
+        <div class="mb-6 flex h-28 items-end px-1" data-anim="barsy">
           {c.daily.map((d, i) => {
             const h = Math.max(2, Math.round(100 * d.lobbies / maxDay));
             const tipPos = i === 0 ? "left-0" : i >= c.daily.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
             const inEvent = d.day >= EV_START && d.day <= EV_END;
             return (
               <div class="group relative shrink-0" style={`width:${barW}px;margin-right:${barW > 8 ? 1 : 0}px`}>
-                <div class="transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;background:${d.lobbies ? "#c8371d" : "#d5d9dd"};border-bottom:${inEvent ? "2px solid #8a6d1d" : "none"}`}></div>
+                <div class="an-bar" style={`height:${h}px;background:${d.lobbies ? "var(--color-signal)" : "var(--color-bar-empty)"};border-bottom:${inEvent ? "2px solid var(--color-event)" : "none"};--delay:${Math.min(i * 12, 600)}ms`}></div>
                 {i % labelEvery === 0 && (
                   <div class="tnum absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-ink-3 transition-colors group-hover:text-ink">{d.day}</div>
                 )}

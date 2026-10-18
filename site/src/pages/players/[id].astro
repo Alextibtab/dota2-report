@@ -34,10 +34,10 @@ const buildRows = bh.rows.map((r) => ({
   icon_titles: r.items,
   value: r.count,
   right: `${r.count} (${bh.total ? Math.round((100 * r.count) / bh.total) : 0}%)`,
-  color: "#c8371d",
+  color: "var(--color-signal)",
 }));
 if (bh.others > 0) {
-  buildRows.push({ value: bh.others, right: `${bh.others} (${bh.total ? Math.round((100 * bh.others) / bh.total) : 0}%)`, label: `${bh.unique - buildRows.length} other builds`, color: "#d5d9dd" });
+  buildRows.push({ value: bh.others, right: `${bh.others} (${bh.total ? Math.round((100 * bh.others) / bh.total) : 0}%)`, label: `${bh.unique - buildRows.length} other builds`, color: "var(--color-bar-empty)" });
 }
 const tally = (vals: (string | null | undefined)[]) => {
   const c = new Map<string, number>();
@@ -56,7 +56,7 @@ const modeRows: { label: string; matches: number }[] =
 const barTotal = (rows: { matches: number }[]) => rows.reduce((a, x) => a + x.matches, 0);
 const toRows = (rows: { label: string; matches: number }[], total: number) =>
   rows.map((x) => ({
-    label: x.label, value: x.matches, right: `${x.matches} (${total ? Math.round((100 * x.matches) / total) : 0}%)`, color: "#c8371d",
+    label: x.label, value: x.matches, right: `${x.matches} (${total ? Math.round((100 * x.matches) / total) : 0}%)`, color: "var(--color-signal)",
   }));
 const regionBarRows = toRows(regionRows, barTotal(regionRows));
 const modeBarRows = toRows(modeRows, barTotal(modeRows));
@@ -228,31 +228,31 @@ const labelEvery = Math.max(1, Math.ceil(52 / buckets.length));
 
   <section class="mt-10 border-t-2 border-ink pt-3">
     <h2 class="text-[13px] font-bold">Activity timeline ({grain === "quarterly" ? "quarterly" : "monthly"}){fromLobby ? " · verified games" : ""}</h2>
-    <div class="mt-4 flex h-40 items-end px-1">
+    <div class="mt-4 flex h-40 items-end px-1" data-anim="barsy">
       {buckets.map((b, i) => {
         const h = Math.max(3, Math.round(120 * b.matches / bucketMax));
         const farmH = b.matches ? Math.round(h * b.stacked / b.matches) : 0;
                 const tipPos = i === 0 ? "left-0" : i >= buckets.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
         return (
           <div class="group relative flex flex-col justify-end" style={`width:${barW}px;margin-right:${barW > 10 ? 2 : 1}px`}>
-            <div class="flex flex-col justify-end transition-[filter] duration-75 group-hover:brightness-150" style={`height:${h}px;border-bottom:${inEvent(b.key) ? "2px solid #8a6d1d" : "none"}`}>
-              <div style={`height:${farmH}px;background:#c8371d`}></div>
-              <div style={`height:${Math.max(h - farmH, 0)}px;background:#d5d9dd`}></div>
+            <div class="an-bar flex flex-col justify-end" style={`height:${h}px;border-bottom:${inEvent(b.key) ? "2px solid var(--color-event)" : "none"};--delay:${Math.min(i * 8, 600)}ms`}>
+              <div style={`height:${farmH}px;background:var(--color-signal)`}></div>
+              <div style={`height:${Math.max(h - farmH, 0)}px;background:var(--color-bar-empty)`}></div>
             </div>
             {i % labelEvery === 0 && (
               <div class="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[9px] whitespace-nowrap text-slate-500 transition-colors group-hover:text-slate-300">{b.label}</div>
             )}
             <div class={`pointer-events-none absolute bottom-full mb-1 z-10 opacity-0 transition-opacity duration-100 group-hover:opacity-100 border border-edge bg-abyss px-2 py-1 text-[10px] whitespace-nowrap shadow-lg shadow-black/50 ${tipPos}`}>
               <span class="font-semibold text-white">{b.label}</span>
-              <span class="text-slate-400"> · {b.matches} games · <span style="color:#c8371d">{b.stacked} bot games</span></span>
+              <span class="text-slate-400"> · {b.matches} games · <span style="color:var(--color-signal)">{b.stacked} bot games</span></span>
             </div>
           </div>
         );
       })}
     </div>
     <div class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-slate-500">
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#c8371d"></span> Bot games</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:#d5d9dd"></span> Other games</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:var(--color-signal)"></span> Bot games</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5" style="background:var(--color-bar-empty)"></span> Other games</span>
       <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-gold"></span> Monster Hunter event</span>
     </div>
   </section>

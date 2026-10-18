@@ -31,6 +31,37 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#eef0f2" />
   <link rel="icon" href="/assets/items/power-treads.jpg" />
+  <script is:inline>
+    // Theme: saved preference wins, otherwise follow the OS setting.
+    // Runs before first paint so there is no flash of the wrong theme.
+    (function () {
+      var root = document.documentElement;
+      root.classList.add("js");
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) { /* private mode */ }
+      var apply = function (t) {
+        root.classList.toggle("dark", t === "dark");
+        root.classList.toggle("light", t !== "dark");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", t === "dark" ? "#131518" : "#eef0f2");
+      };
+      apply(saved || (mq.matches ? "dark" : "light"));
+      window.__smurfTheme = {
+        toggle: function () {
+          var t = root.classList.contains("dark") ? "light" : "dark";
+          try { localStorage.setItem("theme", t); } catch (e) { /* private mode */ }
+          var animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (animate) root.classList.add("theme-anim");
+          apply(t);
+          if (animate) setTimeout(function () { root.classList.remove("theme-anim"); }, 300);
+        },
+      };
+      if (!saved) {
+        mq.addEventListener("change", function (e) { apply(e.matches ? "dark" : "light"); });
+      }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -61,6 +92,20 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
             {n.label}
           </a>
         ))}
+        <button
+          type="button"
+          data-theme-toggle
+          class="ml-1.5 grid h-7 w-7 place-items-center border border-rule text-ink-2 transition-colors hover:border-ink hover:text-ink"
+          aria-label="Switch theme"
+        >
+          <svg class="icon-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19" />
+          </svg>
+          <svg class="icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z" />
+          </svg>
+        </button>
       </nav>
     </div>
   </header>
@@ -81,6 +126,36 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
       (r) => { if (!r.ok) document.querySelectorAll('[data-nav="live"]').forEach((el) => el.remove()); },
       () => document.querySelectorAll('[data-nav="live"]').forEach((el) => el.remove()),
     );
+
+    // theme toggle label (the theme itself was applied in <head>)
+    (function () {
+      var btn = document.querySelector("[data-theme-toggle]");
+      if (!btn) return;
+      var root = document.documentElement;
+      var label = function () {
+        var dark = root.classList.contains("dark");
+        btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+        btn.setAttribute("title", dark ? "Switch to light theme" : "Switch to dark theme");
+      };
+      label();
+      btn.addEventListener("click", function () { window.__smurfTheme.toggle(); label(); });
+    })();
+
+    // one entrance per view: reveal marked blocks and grow bars as they enter
+    (function () {
+      var els = document.querySelectorAll("[data-anim]");
+      if (!els.length) return;
+      if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        els.forEach(function (el) { el.classList.add("is-in"); });
+        return;
+      }
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); }
+        });
+      }, { threshold: 0.15, rootMargin: "0px 0px -4% 0px" });
+      els.forEach(function (el) { io.observe(el); });
+    })();
   </script>
 </body>
 </html>
