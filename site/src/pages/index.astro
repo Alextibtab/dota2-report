@@ -77,25 +77,25 @@ const heroBuilds = (bh.rows as any[]).slice(0, 6);
 const topAccounts = network.players.slice(0, 12);
 ---
 <Base title="Overview" active="Overview">
-  <!-- ================= hero: the finding and the specimen ================= -->
+  <!-- ================= hero: summary and build sample ================= -->
   <section class="plate px-5 py-6 sm:px-8 sm:py-8">
     <div class="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)] lg:gap-12">
       <div>
         <p class="text-[11.5px] font-semibold text-plate-ink-2" data-anim="rise" style="--delay:0ms">
-          Investigation · Dota 2 · <span class="tnum">{span}</span>
+          Report · Dota 2 · <span class="tnum">{span}</span>
         </p>
         <h1 class="mt-3 max-w-[560px] text-[31px] font-extrabold leading-[1.04] tracking-[-0.022em] text-plate-ink sm:text-[37px]" data-anim="rise" style="--delay:70ms">
-          Bot lobbies farming Dota game-hours, six pairs of boots at a time
+          Accounts farming Dota game-hours in arranged lobbies
         </h1>
         <p class="lede mt-4 max-w-[540px] text-plate-ink-2" data-anim="rise" style="--delay:150ms">
-          Accounts queue as two full parties, fill their item slots with Power Treads, and let the
-          game run. Replay parsing confirms the 5-stack structure where the replay survives; older
-          eras are grouped by team.
+          Games where both teams queued as full parties and finished with minimal item builds:
+          repeated boots, early-game items, or empty inventories. The report maps the accounts,
+          parties and campaigns involved.
         </p>
         <div class="mt-7 grid max-w-[560px] grid-cols-2 gap-6 sm:grid-cols-4" data-anim="rise" style="--delay:240ms">
           <div>
             <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.involved_players.toLocaleString("en-US")}</div>
-            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts involved</div>
+            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts</div>
           </div>
           <div>
             <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.bot_lobbies.toLocaleString("en-US")}</div>
@@ -114,7 +114,7 @@ const topAccounts = network.players.slice(0, 12);
 
       <div class="lg:border-l lg:border-plate-rule lg:pl-10">
         <div class="flex items-baseline justify-between gap-3">
-          <p class="text-[11.5px] font-semibold text-plate-ink-2">Top builds by games — the signature</p>
+          <p class="text-[11.5px] font-semibold text-plate-ink-2">Most common final builds</p>
           <a href="#builds" class="text-[11.5px] font-semibold text-plate-ink-2 no-underline hover:text-plate-ink">all {bh.unique} ↓</a>
         </div>
         <div class="mt-3" data-anim="bars">
@@ -136,7 +136,7 @@ const topAccounts = network.players.slice(0, 12);
           })}
         </div>
         <p class="mt-3 text-[11.5px] leading-relaxed text-plate-ink-2">
-          Share of every final build recorded on the bot side of a classified game.
+          Share of final builds recorded on the bot side of classified games.
         </p>
       </div>
     </div>
@@ -144,31 +144,32 @@ const topAccounts = network.players.slice(0, 12);
 
   <!-- ================= the method, in three steps ================= -->
   <section class="mt-10">
-    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">How the lobbies are identified</h2>
+    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">How games are classified</h2>
     <div class="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
       <div class="border-t-2 border-ink pt-3">
         <div class="tnum text-[12px] font-bold text-ink-3">1</div>
-        <h3 class="mt-1 text-[15px] font-bold">Fill the slots with boots</h3>
+        <h3 class="mt-1 text-[15px] font-bold">Repeated minimal builds</h3>
         <p class="prose mt-2 text-[15px]">
-          The <a href="/players/811754290">first account investigated</a> ended 143 of its 159 matches
-          with at least two stacked Power Treads; 92 with six. The build is the whole point — boots
-          stack, hours accrue.
+          A side is flagged when its players end with repeated boots, only early-game items,
+          several copies of one item, or no items at all. The signal is the whole side; each
+          flagged game can be checked by hand.
         </p>
       </div>
       <div class="border-t-2 border-ink pt-3">
         <div class="tnum text-[12px] font-bold text-ink-3">2</div>
-        <h3 class="mt-1 text-[15px] font-bold">Queue as two full parties</h3>
+        <h3 class="mt-1 text-[15px] font-bold">Full parties on both sides</h3>
         <p class="prose mt-2 text-[15px]">
-          OpenDota replay parsing shows party size 5 for all ten players in 141 of the 143 farm
-          lobbies: organised 5-stack versus 5-stack, queued together, not solo games.
+          OpenDota replay parsing shows five-player parties on both teams in most parsed games.
+          Where the replay has expired, players are grouped by team and the match is marked
+          unverified.
         </p>
       </div>
       <div class="border-t-2 border-ink pt-3">
         <div class="tnum text-[12px] font-bold text-ink-3">3</div>
-        <h3 class="mt-1 text-[15px] font-bold">Rotate accounts across campaigns</h3>
+        <h3 class="mt-1 text-[15px] font-bold">Accounts and campaigns</h3>
         <p class="prose mt-2 text-[15px]">
-          {t.involved_players.toLocaleString("en-US")} accounts appear across {campaigns.length} campaign waves between
-          {span}, with {t.recurring_stacks} recurring stacks queuing together more than once.
+          {t.involved_players.toLocaleString("en-US")} accounts appear across {campaigns.length} campaigns between
+          {span}, and {t.recurring_stacks} stacks appear in more than one game.
         </p>
       </div>
     </div>
@@ -249,7 +250,7 @@ const topAccounts = network.players.slice(0, 12);
     <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
       <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Bot games by week</h2>
       <p class="text-[12.5px] text-ink-3">
-        every classified bot lobby · peak <span class="tnum font-semibold text-ink-2">{tlMax.toLocaleString("en-US")}</span> in a week
+        every bot lobby · peak <span class="tnum font-semibold text-ink-2">{tlMax.toLocaleString("en-US")}</span> in a week
       </p>
     </div>
     <div class="relative mt-5 h-28">
@@ -303,7 +304,7 @@ const topAccounts = network.players.slice(0, 12);
       <div class="mt-3"><BarList rows={regionRows} max={t.bot_lobbies} /></div>
     </div>
     <div class="border-t-2 border-ink pt-3">
-      <h2 class="text-[13px] font-bold">Ranks of involved accounts</h2>
+      <h2 class="text-[13px] font-bold">Account ranks</h2>
       <div class="mt-3"><BarList rows={rankRows} max={rankTotal} /></div>
       <p class="mt-2 text-[11px] text-ink-3">Public profiles only — private profiles hide rank.</p>
     </div>
@@ -364,11 +365,11 @@ const topAccounts = network.players.slice(0, 12);
   <section class="mt-12 max-w-[74ch] border-t-2 border-ink pt-4">
     <h2 class="text-[13px] font-bold">Method</h2>
     <p class="prose mt-2 text-[15px]">
-      A game is classified as a bot lobby when a side fields identical, primitive, stacked or empty
-      item builds; party structure is confirmed by OpenDota replay parsing where the replay survives,
-      and inferred from same-team grouping where it does not. Every raw page this report is built from
-      is archived, and accounts that do not hold up under manual review are removed — see the
-      <a href="/players">player profiles</a> and <a href="/stacks">stack evidence</a> for the game-by-game record.
+      A game is classed as a bot lobby when a side ends with repeated boots, only early-game items,
+      several copies of one item, or no items. Party structure comes from OpenDota where the replay
+      survives, and from team grouping otherwise. Pages are archived as they were scraped; accounts
+      that do not hold up on review are removed. The <a href="/players">player profiles</a> and
+      <a href="/stacks">stack evidence</a> hold the game-by-game record.
     </p>
   </section>
 </Base>

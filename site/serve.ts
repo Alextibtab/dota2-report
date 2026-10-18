@@ -45,7 +45,7 @@ interface Job {
   cancelRequested?: boolean;
 }
 
-const SEED = 811754290;
+const START_ACCOUNT = 811754290;
 const jobs: Job[] = [];
 let busy = false;
 let seq = 1;
@@ -70,12 +70,12 @@ function makeJob(type: JobType, accountId?: number, opts?: Record<string, number
       cmd = [
         `cd '${PROJECT_ROOT}' && python3 scraper.py matches ${accountId}`,
         `python3 scraper.py opendota ${accountId} --max-wait 20`,
-        `python3 scraper.py network ${SEED} --min-games 1`,
+        `python3 scraper.py network ${START_ACCOUNT} --min-games 1`,
       ].join(" && ");
       label = `deep scrape + enrich (${accountId})`;
       break;
     case "new":
-      cmd = `cd '${PROJECT_ROOT}' && python3 scraper.py scrape-network ${SEED} --min-games 1`;
+      cmd = `cd '${PROJECT_ROOT}' && python3 scraper.py scrape-network ${START_ACCOUNT} --min-games 1`;
       label = "scrape newly discovered accounts";
       break;
     case "rebuild":
@@ -85,7 +85,7 @@ function makeJob(type: JobType, accountId?: number, opts?: Record<string, number
     case "auto":
       cmd = [
         `cd '${PROJECT_ROOT}' && python3 scraper.py auto`,
-        `--seed ${SEED}`,
+        `--start-account ${START_ACCOUNT}`,
         `--rounds ${opts?.rounds ?? 3}`,
         `--deep-limit ${opts?.deep_limit ?? 8}`,
       ].join(" ");

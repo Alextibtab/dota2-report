@@ -10,13 +10,13 @@ Usage:
   python3 scraper.py session --user-agent "Mozilla/5.0 ..."   # optional manual UA
   python3 scraper.py player 811754290 [--max-pages 30]
   python3 scraper.py player-file ids.txt
-  python3 scraper.py report 811754290                          # smurf signal summary
+  python3 scraper.py report 811754290                          # build-pattern signal summary
   python3 scraper.py matches 811754290 [--all]                 # deep-scrape match pages
   python3 scraper.py network 811754290 [--min-games N]         # collate lobby players
   python3 scraper.py scrape-network 811754290 [--limit N]      # scrape collated players
   python3 scraper.py assets                                    # download item/hero icons
   python3 scraper.py avatars                                   # fill missing profile avatars (steam/opendota fallback)
-  python3 scraper.py auto --seed 811754290 --rounds 3          # continuous expand loop
+  python3 scraper.py auto --start-account <id> --rounds 3      # continuous expand loop
 """
 
 import argparse
@@ -208,7 +208,7 @@ def scrape_player(account_id: int, client: DotabuffClient, max_pages: int = 50, 
 # ----------------------------------------------------------------- report ---
 
 
-def smurf_report(account_id: int):
+def signal_report(account_id: int):
     d = player_dir(account_id)
     overview = json.loads((d / "parsed" / "overview.json").read_text())
     matches = json.loads((d / "parsed" / "matches.json").read_text())
@@ -239,7 +239,7 @@ def smurf_report(account_id: int):
     modes = {s["label"]: s for s in overview.get("stats", []) if s["category"] == "mode"}
     lobbies = {s["label"]: s for s in overview.get("stats", []) if s["category"] == "lobby"}
 
-    print(f"\nSMURF SIGNALS for {account_id} ({overview.get('name')})")
+    print(f"\nBUILD-PATTERN SIGNALS for {account_id} ({overview.get('name')})")
     print(f"  record: {overview.get('wins')}-{overview.get('losses')}  winrate {overview.get('win_rate')}%  rank: {overview.get('rank')}")
     print(f"  lifetime (dotabuff overview): {overview.get('stats_recorded')} matches recorded")
     for label, s in regions.items():
@@ -279,7 +279,7 @@ def cmd_player(args):
         if len(args.ids) > 1:
             time.sleep(args.delay)
     for account_id in args.ids:
-        smurf_report(account_id)
+        signal_report(account_id)
 
 
 # ------------------------------------------------------------ deep matches ---
@@ -372,7 +372,7 @@ def cmd_matches(args):
 
 
 OD_API = "https://api.opendota.com/api"
-OD_UA = {"User-Agent": "smurf-research/0.1"}
+OD_UA = {"User-Agent": "dota-lobby-research/0.1"}
 
 
 _od_lock = threading.Lock()
@@ -722,9 +722,9 @@ def cmd_network(args):
                 od_of[f.stem] = json.loads(odf.read_text())
             except Exception:
                 pass
-    seed = args.player_id
-    seed_matches = {m["match_id"] for m in matches for p in m.get("players", []) if p.get("account_id") == seed}
-    print(f"collating {len(matches)} deep-scraped matches ({len(seed_matches)} contain the seed player)")
+    start_account = args.player_id
+    start_matches = {m["match_id"] for m in matches for p in m.get("players", []) if p.get("account_id") == start_account}
+    print(f"collating {len(matches)} archived matches ({len(start_matches)} contain the starting account)")
     for md in matches:
         od = od_of.get(str(md["match_id"]))
         od_players = list((od or {}).get("players") or [])
@@ -762,7 +762,7 @@ def cmd_network(args):
             if sig_game:
                 e["sig_matches"] += 1
                 e["signatures"][sig] = e["signatures"].get(sig, 0) + 1
-            e["matches"].append({"match_id": md["match_id"], "hero": p.get("hero"), "signature": sig if sig_game else None, "with_seed": seed in {x.get("account_id") for x in md.get("players", [])} or md["match_id"] in seed_matches})
+            e["matches"].append({"match_id": md["match_id"], "hero": p.get("hero"), "signature": sig if sig_game else None, "with_start": start_account in {x.get("account_id") for x in md.get("players", [])} or md["match_id"] in start_matches})
             if name:
                 e["names"].add(name)
             if p.get("hero"):
@@ -770,7 +770,7 @@ def cmd_network(args):
     for e in registry.values():
         e["names"] = sorted(e["names"])
         e["heroes"] = sorted(e["heroes"])
-        e["seed_cooccurrence"] = sum(1 for mm in e["matches"] if mm["with_seed"])
+        e["start_cooccurrence"] = sum(1 for mm in e["matches"] if mm["with_start"])
     out = ROOT / "data" / "network" / "players.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(sorted(registry.values(), key=lambda e: -e["sig_matches"]), indent=2, ensure_ascii=False))
@@ -1166,17 +1166,17 @@ def cmd_auto(args):
     """
     subprocess.run([sys.executable, "scraper.py", "assets"], cwd=ROOT, check=False)
     deep_done = json.loads(DEEP_DONE_FILE.read_text()) if DEEP_DONE_FILE.exists() else {}
-    seed = str(args.seed)
+    start_account = str(args.start_account)
 
     for rnd in range(1, args.rounds + 1):
         report_progress(phase=f"round-{rnd}-collate", round=rnd, rounds=args.rounds)
-        _run_step([sys.executable, "scraper.py", "network", seed, "--min-games", "1"])
+        _run_step([sys.executable, "scraper.py", "network", start_account, "--min-games", "1"])
         reg_file = ROOT / "data" / "network" / "players.json"
         registry = json.loads(reg_file.read_text())
 
         # 1. archive every account not yet archived (or with a capped/empty archive)
         report_progress(phase=f"round-{rnd}-sweep", round=rnd, rounds=args.rounds)
-        _run_step([sys.executable, "scraper.py", "scrape-network", seed,
+        _run_step([sys.executable, "scraper.py", "scrape-network", start_account,
                    "--min-games", "1", "--max-pages", str(args.max_pages)])
 
         # 2. deep scrape + enrich bot-signature lobbies of accounts not yet
@@ -1239,7 +1239,7 @@ def cmd_auto(args):
                             current=aid, current_name=e["names"][0] if e["names"] else None)
 
         # refresh registry with the newly discovered players before next round
-        _run_step([sys.executable, "scraper.py", "network", seed, "--min-games", "1"])
+        _run_step([sys.executable, "scraper.py", "network", start_account, "--min-games", "1"])
 
     print("auto pipeline complete", flush=True)
 
@@ -1261,7 +1261,7 @@ def main():
     p.add_argument("--impersonate", default="chrome", choices=["chrome", "chrome124", "firefox", "safari"])
     p.set_defaults(fn=cmd_player)
 
-    sub.add_parser("report", help="print smurf signals for already-scraped player").add_argument("ids", type=int, nargs="+")
+    sub.add_parser("report", help="print build-pattern signals for an already-scraped player").add_argument("ids", type=int, nargs="+")
 
     def add_common(sp):
         sp.add_argument("--delay", type=float, default=2.0)
@@ -1284,7 +1284,7 @@ def main():
     n.set_defaults(fn=cmd_network)
 
     sn = sub.add_parser("scrape-network", help="scrape dotabuff profiles of collated players")
-    sn.add_argument("player_id", type=int, help="seed player (for log naming)")
+    sn.add_argument("player_id", type=int, help="starting account (for log naming)")
     sn.add_argument("--min-games", type=int, default=2)
     sn.add_argument("--limit", type=int, default=0, help="0 = no limit")
     sn.add_argument("--max-pages", type=int, default=10)
@@ -1319,7 +1319,7 @@ def main():
     ar.set_defaults(fn=cmd_anon_reparse)
 
     au = sub.add_parser("auto", help="continuous expansion: sweep + deep scrape + collate, N rounds")
-    au.add_argument("--seed", type=int, default=811754290)
+    au.add_argument("--start-account", dest="start_account", type=int, default=811754290, help="account id used to expand the network")
     au.add_argument("--rounds", type=int, default=3)
     au.add_argument("--deep-limit", type=int, default=8, help="max accounts deep-scraped per round")
     au.add_argument("--max-pages", type=int, default=50, help="archive depth for sweeps")
@@ -1329,7 +1329,7 @@ def main():
     args = ap.parse_args()
     if args.cmd == "report":
         for account_id in args.ids:
-            smurf_report(account_id)
+            signal_report(account_id)
     else:
         args.fn(args)
 

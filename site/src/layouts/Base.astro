@@ -17,7 +17,7 @@ const nav = [
   { href: "/live", label: "Live" },
 ];
 const updated = (meta.generated || "").slice(0, 10);
-const description = "An investigation into scripted Dota 2 lobbies farming game-hours with stacked Power Treads.";
+const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -30,7 +30,7 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
   <meta property="og:description" content={description} />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#eef0f2" />
-  <link rel="icon" href="/assets/items/power-treads.jpg" />
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
   <script is:inline>
     // Theme: saved preference wins, otherwise follow the OS setting.
     // Runs before first paint so there is no flash of the wrong theme.
@@ -47,7 +47,7 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
         if (meta) meta.setAttribute("content", t === "dark" ? "#131518" : "#eef0f2");
       };
       apply(saved || (mq.matches ? "dark" : "light"));
-      window.__smurfTheme = {
+      window.__theme = {
         toggle: function () {
           var t = root.classList.contains("dark") ? "light" : "dark";
           try { localStorage.setItem("theme", t); } catch (e) { /* private mode */ }
@@ -74,7 +74,7 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
     <div class="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 gap-y-1 px-5 py-2.5">
       <a href="/" class="flex items-center gap-2.5 no-underline">
         <span class="slot" style="width:27px;height:20px">
-          <img src="/assets/items/power-treads.jpg" alt="" width="27" height="20" />
+          <img src="/assets/mark.svg" alt="" width="27" height="20" />
         </span>
         <span class="text-[14.5px] font-extrabold tracking-[-0.01em] text-ink">Smurf Report</span>
       </a>
@@ -138,7 +138,7 @@ const description = "An investigation into scripted Dota 2 lobbies farming game-
         btn.setAttribute("title", dark ? "Switch to light theme" : "Switch to dark theme");
       };
       label();
-      btn.addEventListener("click", function () { window.__smurfTheme.toggle(); label(); });
+      btn.addEventListener("click", function () { window.__theme.toggle(); label(); });
     })();
 
     // one entrance per view: reveal marked blocks and grow bars as they enter

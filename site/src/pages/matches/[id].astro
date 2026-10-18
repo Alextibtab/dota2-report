@@ -94,7 +94,7 @@ const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold t
                 <td>
                   <span class="flex items-baseline gap-2">
                     <PlayerTag id={p.account_id ?? "anon"} name={p.name} anonymous={!p.account_id} unlinked={!p.dossier} size={22} />
-                    {p.involved === false && p.account_id ? <span class="text-[10.5px] text-ink-3">not involved</span> : null}
+                    {p.involved === false && p.account_id ? <span class="text-[10.5px] text-ink-3">not on the bot side</span> : null}
                   </span>
                 </td>
                 <td class="whitespace-nowrap">

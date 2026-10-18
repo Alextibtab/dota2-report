@@ -21,7 +21,7 @@ const singles = Array.from({ length: stacksStats.stats.singles });
           return `<div class="flex min-w-0"><a href="/players/${m}" class="flex min-w-0 items-center gap-1.5 no-underline">${avatar}<span class="max-w-[160px] truncate text-[12.5px] text-slate-200 transition-colors hover:text-white">${esc(info.name || m)}</span></a></div>`;
         }
         if (info) {
-          return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="involved — profile pending archive">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(info.name || m)}</span></div>`;
+          return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="profile not archived yet">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(info.name || m)}</span></div>`;
         }
         return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="no bot-game evidence">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(m)}</span></div>`;
       }
@@ -45,12 +45,12 @@ const singles = Array.from({ length: stacksStats.stats.singles });
   <section class="border-b-2 border-ink pb-4">
     <h1 class="text-[20px] font-extrabold tracking-[-0.015em]">Party stacks</h1>
     <p class="mt-2 max-w-[84ch] text-[13.5px] leading-relaxed text-ink-2">
-      Player lineups that appear together in the {network.totals.deep_matches} deep-scraped bot games.
-      {network.totals.involved_players} involved accounts (bot-side participation) have profiles in the
+      Player lineups that appear together in the {network.totals.deep_matches} archived bot games.
+      {network.totals.involved_players} accounts that played on the bot side have profiles in the
       <a href="/players">players tab</a>; {network.totals.filler_players} accounts with no bot
-      games are shown without profiles. Lineups grouped by OpenDota replay parsing are marked
+      games are shown without profiles. Stacks with party data from OpenDota are marked
       <span class="pill pill-farm mx-1 align-middle">verified party</span>; eras whose replays have
-      expired are grouped by same-team membership and marked unverified.
+      expired are grouped by team and marked unverified.
     </p>
   </section>
 

@@ -582,7 +582,7 @@ def build_network() -> dict:
         e["party_ids"] = [f"{f or '?'}:{pid}" for f, pid in e["party_ids"].keys()]
         e.pop("party_peers", None)
 
-        # own archived match history (scraped profile), independent of seed lobbies
+        # own archived match history (scraped profile), independent of classified lobbies
         own_file = PLAYERS_DIR / str(e["account_id"]) / "parsed" / "matches.json"
         own = load_json(own_file)
         if own:
