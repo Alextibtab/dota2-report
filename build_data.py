@@ -84,6 +84,14 @@ COHORT_MIN = 2
 # metric, while still counting as bot games
 BOT_MIN_SECS_FOR_HOURS = 600
 
+# A build only counts from a classified lobby when the lobby itself carries
+# enough evidence: at least this many players are individually suspicious
+# (treads/primitive/stacked/empty) or share their build with a teammate.
+# One odd build among ordinary ones is noise — a ragequit buy, a griefer, or
+# a human mixed into a partly-bot team — however many copies of one item it
+# contains.
+LOBBY_EVIDENCE_MIN = 4
+
 # Rules E (primitive-builds) and F (stacked-item) use the slug sets and
 # helpers from detection.py (imported above).
 
@@ -669,29 +677,28 @@ def build_network() -> dict:
     for md in matches:
         if not md["bot_sides"]:
             continue
-        # a build only counts from a classified lobby when it is shared by at
-        # least two players on that side, or is strong on its own: a lone odd
-        # build on an otherwise ordinary side is noise (a ragequit build, or a
-        # human mixed into a partly-bot team)
-        side_counts: dict = {}
-        for fac in md["bot_sides"]:
-            c: Counter = Counter()
-            for p in md["roster"]:
-                if p.get("faction") != fac or not p.get("bot_side"):
-                    continue
-                if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
-                    continue
-                c[active_slugs(p)] += 1
-            side_counts[fac] = c
-        for i, p in enumerate(md["roster"]):
-            if not p.get("bot_side"):
+        # Lobby-context gate. A build is evidence only when the game around it
+        # looks like a bot game: count players who are individually suspicious
+        # (treads stack / primitive kit / stacked copies / empty with evidence)
+        # or who share their exact build with a teammate. Below the threshold
+        # the lobby is not convincingly a bot game, so nothing from it counts —
+        # regardless of how many copies of one item a single player bought.
+        side_ctr: Counter = Counter()
+        for p in md["roster"]:
+            if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
                 continue
-            # players who left/abandoned had their items sold; never count them
+            side_ctr[(p.get("faction"), active_slugs(p))] += 1
+        evidence: list = []
+        for i, p in enumerate(md["roster"]):
             if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
                 continue
             b = active_slugs(p)
-            if side_counts.get(p.get("faction"), {}).get(b, 0) < 2 and not is_strong_bot_build(b):
-                continue
+            suspicious = has_build_evidence(p.get("items") or [], md.get("duration")) and is_bot_build(p.get("items") or [])
+            if suspicious or side_ctr[(p.get("faction"), b)] >= 2:
+                evidence.append((i, p, b))
+        if len(evidence) < LOBBY_EVIDENCE_MIN:
+            continue
+        for i, p, b in evidence:
             aid = p.get("account_id")
             key = (md["match_id"], aid if aid else f"anon:{i}")
             if key in seen:
