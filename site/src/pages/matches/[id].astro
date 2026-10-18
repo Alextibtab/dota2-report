@@ -1,6 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { getNetwork } from "../../data/load.mjs";
+import { getNetwork, heroSlug } from "../../data/load.mjs";
 import ItemIcon from "../../components/ItemIcon.astro";
 import DebugExclude from "../../components/DebugExclude.astro";
 import PlayerTag from "../../components/PlayerTag.astro";
@@ -17,7 +17,7 @@ const teams = [
 ];
 const partyLabel = (p) => {
   const size = Array.isArray(p.members) ? p.members.length : 0;
-  if (p.party_id === null || p.party_id === undefined) return null;
+  if (!size) return null;
   return size === 5 ? "5-stack" : size === 1 ? "solo" : `${size}-stack`;
 };
 // parties can be replay-parsed (party_id from OpenDota) or inferred from
@@ -71,12 +71,21 @@ const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold t
           <span class="tnum ml-auto text-[11.5px] text-ink-3">{roster.length} players</span>
         </div>
         <div class="overflow-x-auto">
-        <table class="data">
+        <table class="data w-full min-w-[760px] table-fixed">
+          <colgroup>
+            <col class="w-[25%]" />
+            <col class="w-[18%]" />
+            <col class="w-[6%]" />
+            <col class="w-[8%]" />
+            <col class="w-[8%]" />
+            <col class="w-[9%]" />
+            <col class="w-[26%]" />
+          </colgroup>
           <thead>
             <tr>
               <th>Player</th><th>Hero</th>
               <th class="text-right">Lvl</th><th class="text-right">KDA</th><th class="text-right">Net</th>
-              <th>Party</th><th class="w-[210px]">Final items</th>
+              <th>Party</th><th>Final items</th>
             </tr>
           </thead>
           <tbody>
@@ -90,7 +99,7 @@ const chip = "border border-plate-rule px-1.5 py-0.5 text-[11px] font-semibold t
                 </td>
                 <td class="whitespace-nowrap">
                   <span class="flex items-center gap-2">
-                    {p.hero && <img src={`/assets/heroes/${p.hero.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`} width="30" height="17" alt="" onerror={`this.style.display='none'`} />}
+                    {p.hero && <img src={`/assets/heroes/${heroSlug(p.hero)}.jpg`} width="30" height="17" alt="" onerror={`this.style.display='none'`} />}
                     {p.hero}
                   </span>
                 </td>
