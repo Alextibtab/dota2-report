@@ -564,7 +564,7 @@ function renderCase() {
   const players = it.players || [];
   const radiant = players.filter((p) => p.faction === "radiant");
   const dire = players.filter((p) => p.faction === "dire");
-  const conf = { structural: "structural case", weak: "weak-evidence case", candidate: "unclassified candidate" }[it.confidence] || it.confidence;
+  const conf = { structural: "structural case", weak: "weak-evidence case", candidate: "unclassified candidate", decided: "reviewed case" }[it.confidence] || it.confidence;
   const signalChips = (it.reasons || []).map((r) => `<span class="rv-signal evidence">${esc(r)}</span>`).join("");
   const ruleLine = (it.rules || []).map((r) => RULES[r] || r).join(" · ");
   $("#case-body").innerHTML = `

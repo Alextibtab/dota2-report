@@ -1262,8 +1262,13 @@ def build_review_queue(network: dict, quarantined: list, verdicts: dict,
     for md in network["matches"]:
         rules = {r["rule"] for f in (md.get("bot_sides") or {}).values() for r in f["rules"]}
         classified = bool(md.get("bot_sides"))
+        saved_verdict = (verdict_matches.get(md["match_id"]) or {}).get("verdict")
         if classified:
-            if rules == {"full-stack-lobby"}:
+            if saved_verdict:
+                # keep a decided case in the queue so the verdict can be
+                # changed without hand-editing the JSON
+                confidence = "decided"
+            elif rules == {"full-stack-lobby"}:
                 confidence = "structural"
             elif rules <= WEAK_RULES:
                 confidence = "weak"
@@ -1271,7 +1276,7 @@ def build_review_queue(network: dict, quarantined: list, verdicts: dict,
                 # ordinary build-classified lobby: not a review case
                 continue
         else:
-            confidence = "candidate"
+            confidence = "decided" if saved_verdict else "candidate"
 
         active = [
             p for p in md["roster"]
@@ -1282,7 +1287,7 @@ def build_review_queue(network: dict, quarantined: list, verdicts: dict,
         known_n = sum(1 for p in active if p.get("account_id") in known)
         suspect_n = sum(1 for p in active if is_suspicious(p, md.get("duration")))
 
-        if not classified:
+        if not classified and not saved_verdict:
             # triage bar for false negatives: repeated network presence, a
             # cluster of pathological builds, or a short full-stack lobby
             if not (
