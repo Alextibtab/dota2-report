@@ -1,24 +1,26 @@
 # Dota 2 Bot-Lobby / Hour-Farm Investigation
 
 Scrapes Dotabuff (and enriches via OpenDota) to document arranged bot
-lobbies that farm game-hours, across several regions (predominantly
-US West), and renders a static Astro + Tailwind report site.
+lobbies that farm game-hours across several regions, and renders a static
+Astro + Tailwind report site.
 
 ## What the data shows
 
-- 14,317 bot lobbies across 3,892 accounts and 10 campaigns
-  (Dec 2024 – Sep 2026); the collated registry holds 7,542 accounts.
-  2,642 of those accounts have their own games matching the build
-  patterns, and 705 stacks appear in more than one game.
-- Bot sides are identified by repeated minimal item builds: stacked
-  boots, early-game items (drums, blink daggers, bracers), several copies
-  of one item, or empty inventories.
-- Both teams queue as full parties. OpenDota replay parsing shows
-  five-player parties on both sides in most parsed lobbies; where replays
-  have expired, parties are inferred from team grouping and marked
-  unverified. 80% of stacks (95% of stacked games) carry replay-verified
-  party ids.
-- Participating accounts accrued roughly 151k player-hours across the
+- 16,726 bot lobbies across 10,631 accounts and 35 campaigns
+  (Jul 2022 – Oct 2026). 2,671 of those accounts have their own archived
+  games matching the build patterns, and 2,035 stacks appear in more than
+  one game.
+- The network queues as two complete five-player parties at once, so the
+  matchmaker pairs them together. A lobby of two complete 5-stacks that
+  contains an account already linked to the network counts in full: all
+  ten players are bots, even when their final builds look ordinary.
+- Builds still identify the older scripts: stacked boots, early-game
+  items (drums, blink daggers, bracers), several copies of one item, or
+  empty inventories. A build flags a side; the lobby is the unit.
+- OpenDota replay parsing supplies party ids where the replay survives;
+  where it has expired, parties are inferred from team grouping and
+  marked unverified.
+- Participating accounts accrued roughly 162k player-hours across the
   campaigns.
 
 ## Pipeline
@@ -115,6 +117,8 @@ offline once the CSS/fonts/icons are in the cache.
 - `site/` — Astro + Tailwind (Deno 2 runtime), static output in `site/dist`
 - `site/serve.ts` — static server + job API (`POST /api/jobs`, `POST /api/jobs/<id>/cancel`)
 - `site/static/live.html` — **/live** dashboard: progress bars, counters, log tails, cancel
+- `site/static/review.html` — **/review** case desk: low-confidence matches and players,
+  verdicts saved to `data/network/review_verdicts.json`
 - `make-deploy-snapshot.sh` — builds `site/dist` for static hosting
 
 Jobs write structured progress to `data/progress/job-<id>.json` (page counters,
@@ -134,10 +138,13 @@ dataset + Astro site, so the report always reflects the latest scrape.
   needs GNU tar and `zstd`.
 - `data/`, `site/dist/` and generated JSON are gitignored and stay local —
   only `data/network/excluded.json` (hand-curated exclusions) is tracked.
-- Manual review: while `deno task serve` is running, every player and match
-  page has an "exclude from report" button. Exclusions are written to
-  `data/network/review.json` (local) and a rebuild is queued; `/live` shows
-  the current filter list. Fold permanent exclusions into `excluded.json`.
+- Manual review: while `deno task serve` is running, `/review` presents low-confidence
+  matches (structural, weak-evidence and unclassified candidates) and players (quarantined
+  accounts, repeat participants). Verdicts — likely bot, not a bot, or later — are written
+  to `data/network/review_verdicts.json` and applied on the next rebuild: `bot` force-confirms
+  a lobby or account, `not-bot` removes it, `later` keeps it in the queue. The exclude
+  buttons on player and match pages write to `data/network/review.json`; `/live` shows that
+  filter list. Fold permanent exclusions into `excluded.json`.
 - Deploys are static: `bash make-deploy-snapshot.sh` then upload `site/dist`
   with `deno deploy` (see the script header for the exact command).
 

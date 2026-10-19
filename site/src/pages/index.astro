@@ -148,20 +148,22 @@ const topAccounts = network.players.slice(0, 12);
     <div class="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
       <div class="border-t-2 border-ink pt-3">
         <div class="tnum text-[12px] font-bold text-ink-3">1</div>
-        <h3 class="mt-1 text-[15px] font-bold">Repeated minimal builds</h3>
+        <h3 class="mt-1 text-[15px] font-bold">Two five-stacks, one lobby</h3>
         <p class="prose mt-2 text-[15px]">
-          A side is flagged when its players end with repeated boots, only early-game items,
-          several copies of one item, or no items at all. The signal is the whole side; each
-          flagged game can be checked by hand.
+          The network queues two of its own five-player parties at once so the matchmaker
+          pairs them. When such a lobby contains an account already linked to the network,
+          all ten players are counted. The newer scripts buy ordinary items, so the lobby
+          is the evidence, not the shop.
         </p>
       </div>
       <div class="border-t-2 border-ink pt-3">
         <div class="tnum text-[12px] font-bold text-ink-3">2</div>
-        <h3 class="mt-1 text-[15px] font-bold">Full parties on both sides</h3>
+        <h3 class="mt-1 text-[15px] font-bold">Builds mark the older scripts</h3>
         <p class="prose mt-2 text-[15px]">
-          OpenDota replay parsing shows five-player parties on both teams in most parsed games.
-          Where the replay has expired, players are grouped by team and the match is marked
-          unverified.
+          Repeated boots, only early-game items, several copies of one item, or empty
+          inventories still identify earlier script generations. A build flags a side;
+          the lobby remains the unit of classification. Where the replay has expired,
+          party sizes are unknown and the build evidence stands alone.
         </p>
       </div>
       <div class="border-t-2 border-ink pt-3">
@@ -365,11 +367,13 @@ const topAccounts = network.players.slice(0, 12);
   <section class="mt-12 max-w-[74ch] border-t-2 border-ink pt-4">
     <h2 class="text-[13px] font-bold">Method</h2>
     <p class="prose mt-2 text-[15px]">
-      A game is classed as a bot lobby when a side ends with repeated boots, only early-game items,
-      several copies of one item, or no items. Party structure comes from OpenDota where the replay
-      survives, and from team grouping otherwise. Pages are archived as they were scraped; accounts
-      that do not hold up on review are removed. The <a href="/players">player profiles</a> and
-      <a href="/stacks">stack evidence</a> hold the game-by-game record.
+      A game is classed as a bot lobby when two complete five-player parties are matched together
+      and at least one player is already linked to the network, or when a side ends with repeated
+      boots, only early-game items, several copies of one item, or no items. Party structure comes
+      from OpenDota where the replay survives, and from team grouping otherwise. Pages are archived
+      as they were scraped; accounts that do not hold up on review are removed. The
+      <a href="/players">player profiles</a> and <a href="/stacks">stack evidence</a> hold the
+      game-by-game record.
     </p>
   </section>
 </Base>

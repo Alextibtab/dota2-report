@@ -321,6 +321,61 @@ async function handleApi(req: Request): Promise<Response | undefined> {
     }
   }
 
+  // low-confidence cases for the internal review page, with the reviewer's
+  // saved verdicts overlaid so a verdict is visible before the next rebuild
+  if (pathname === "/api/review-queue" && req.method === "GET") {
+    try {
+      const queue = JSON.parse(await Deno.readTextFile(`${PROJECT_ROOT}data/network/review_queue.json`));
+      try {
+        const verdicts = JSON.parse(await Deno.readTextFile(`${PROJECT_ROOT}data/network/review_verdicts.json`));
+        const vm = verdicts?.matches ?? {};
+        const vp = verdicts?.players ?? {};
+        for (const m of queue.matches ?? []) m.verdict = vm[String(m.match_id)]?.verdict ?? null;
+        for (const p of queue.players ?? []) {
+          const v = vp[String(p.account_id)];
+          if (v) {
+            p.verdict = v.verdict;
+            p.verdict_at = v.at ?? null;
+          }
+        }
+      } catch { /* no verdicts yet */ }
+      return json(queue);
+    } catch {
+      return json({ error: "review queue not built yet — run a rebuild", matches: [], players: [], counts: {} }, 404);
+    }
+  }
+
+  // review-page verdict: {kind: "match"|"player", id, verdict: "bot"|"not-bot"|"later"|"none"}
+  // Merges into data/network/review_verdicts.json; "none" undoes an entry.
+  // A rebuild applies the verdict to the report.
+  if (pathname === "/api/verdict" && req.method === "POST") {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") return json({ error: "invalid body" }, 400);
+    const kind = body.kind === "player" ? "players" : body.kind === "match" ? "matches" : null;
+    const id = Number(body.id);
+    const verdict = body.verdict;
+    if (!kind || !Number.isFinite(id) || id <= 0 || !["bot", "not-bot", "later", "none"].includes(verdict)) {
+      return json({ error: "kind, id and verdict are required" }, 400);
+    }
+    const file = `${PROJECT_ROOT}data/network/review_verdicts.json`;
+    let data: Record<string, Record<string, unknown>> = {};
+    try {
+      data = JSON.parse(await Deno.readTextFile(file));
+    } catch { /* first verdict */ }
+    const group = (data[kind] ??= {});
+    if (verdict === "none") {
+      delete group[String(id)];
+    } else {
+      group[String(id)] = { verdict, at: new Date().toISOString() };
+    }
+    // atomic replace: a crash mid-write must not truncate the verdict file
+    const tmp = `${file}.tmp`;
+    await Deno.writeTextFile(tmp, JSON.stringify(data, null, 2) + "\n");
+    await Deno.rename(tmp, file);
+    console.log(`[verdict] ${kind}:${id} -> ${verdict}`);
+    return json({ ok: true, kind, id, verdict });
+  }
+
   // manual review removals: {players: [ids], matches: [ids], rebuild?: bool}
   // or {removePlayers: [...], removeMatches: [...]} to undo previous entries.
   // Merges into data/network/review.json and (by default) queues a rebuild
@@ -458,6 +513,25 @@ Deno.serve(async (req: Request) => {
       });
     } catch {
       return new Response("live page missing", { status: 404 });
+    }
+  }
+
+  if (pathname === "/review" || pathname === "/review/") {
+    try {
+      let html = await Deno.readTextFile(`${SITE_ROOT}static/review.html`);
+      try {
+        const index = await Deno.readTextFile(`${DIST_ROOT}/index.html`);
+        const cssPath = index.match(/\/_astro\/[^"]+\.css/)?.[0];
+        if (cssPath) {
+          const css = await Deno.readTextFile(`${DIST_ROOT}${cssPath}`);
+          html = html.replace("/*__TAILWIND__*/", css);
+        }
+      } catch { /* dist not built yet — page renders unstyled */ }
+      return new Response(html, {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+      });
+    } catch {
+      return new Response("review page missing", { status: 404 });
     }
   }
 

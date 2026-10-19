@@ -95,6 +95,62 @@ LOBBY_EVIDENCE_MIN = 4
 # Rules E (primitive-builds) and F (stacked-item) use the slug sets and
 # helpers from detection.py (imported above).
 
+# A lobby where both sides queued as complete premade 5-stacks is the farm
+# network's matchmaking signature: the operators release two of their own
+# stacks together so the matchmaker pairs them against each other. Replay
+# review of these lobbies confirmed all ten accounts are bots even when the
+# end-game builds look human — the scripts have moved from copied item kits
+# to situational buys. Lobby structure, not item choice, is the durable
+# signal. Once one known network account is in such a lobby, every player in
+# it is on the network.
+FULL_STACK_MIN = 5
+FULL_STACK_PARTY = 5
+
+# Rules weak enough on their own to keep an account out of the listed network
+# (quarantine) unless an archived game corroborates it. Cohort-only evidence
+# can still be an unlucky human stack; the structural rule cannot.
+WEAK_RULES = {"cohort"}
+
+
+def load_verdicts() -> dict:
+    """Review-page verdicts from data/network/review_verdicts.json.
+
+    {"matches": {"<id>": {"verdict": "bot" | "not-bot" | "later", ...}},
+     "players": {...}}
+
+    "bot" force-confirms a lobby/account, "not-bot" removes it, "later" only
+    bookmarks a case for the reviewer. Writes come from the internal review
+    page (POST /api/verdict) and survive rebuilds.
+    """
+    data = load_json(ROOT / "data" / "network" / "review_verdicts.json") or {}
+
+    def _clean(v) -> dict:
+        return v if isinstance(v, dict) and v.get("verdict") in ("bot", "not-bot", "later") else {}
+
+    out = {"matches": {}, "players": {}}
+    for kind in ("matches", "players"):
+        for k, v in (data.get(kind) or {}).items():
+            try:
+                cleaned = _clean(v)
+                if cleaned:
+                    out[kind][int(k)] = cleaned
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def full_stack_side(md: dict, fac: str) -> list:
+    """The five active players of a complete premade stack on one side."""
+    side = [
+        p for p in md["roster"]
+        if p.get("faction") == fac and not p.get("leaver") and not p.get("abandoned")
+    ]
+    if len(side) == FULL_STACK_MIN and all(
+        (p.get("party_size") or 0) >= FULL_STACK_PARTY for p in side
+    ):
+        return side
+    return []
+
 
 def classify_team(ps: list, known: set) -> dict | None:
     # players who left/abandoned get their items auto-sold by Dota, which
@@ -135,7 +191,8 @@ def classify_team(ps: list, known: set) -> dict | None:
     return {"rules": rules, "size": max(r["size"] for r in rules)}
 
 
-def classify_matches(matches: list, known: set) -> None:
+def classify_matches(matches: list, known: set, verdicts: dict | None = None) -> None:
+    verdicts = verdicts or {}
     for md in matches:
         if (md.get("lobby") or "").lower() == "bot":
             # Valve's own scripted bots — a human queuing into bot lobbies is
@@ -144,26 +201,73 @@ def classify_matches(matches: list, known: set) -> None:
             for p in md["roster"]:
                 p["bot_side"] = False
             continue
+        verdict = (verdicts.get(md["match_id"]) or {}).get("verdict")
+        if verdict == "not-bot":
+            # reviewer watched the replay: never classify this lobby
+            md["bot_sides"] = {}
+            for p in md["roster"]:
+                p["bot_side"] = False
+            continue
+        stacks = {fac: full_stack_side(md, fac) for fac in ("radiant", "dire")}
         sides = {}
-        for fac in ("radiant", "dire"):
-            # disconnected players are excluded from classification entirely:
-            # Dota auto-sells their items, which mimics empty/primitive builds.
-            # Bots never disconnect (leaver_status 0); unknown leaver status
-            # (no OpenDota doc) is treated as played.
-            # disconnected/abandoned players are excluded from classification
-            # entirely: Dota auto-sells their items, which mimics empty/
-            # primitive builds. Bots never disconnect (leaver_status 0);
-            # unknown leaver status (no OpenDota doc) falls back to dotabuff's
-            # per-player "Abandoned" badge, and to a net-worth collapse guard
-            # inside classify_team.
-            ps = [
-                p for p in md["roster"]
-                if p.get("faction") == fac and not p.get("leaver") and not p.get("abandoned")
-            ]
-            if len(ps) >= 3:
-                f = classify_team(ps, known)
-                if f:
-                    sides[fac] = f
+        if verdict == "bot":
+            # manual confirmation overrides build evidence: every player in
+            # the lobby is a bot (the review page only offers this on lobbies
+            # that were already suspicious)
+            for fac in ("radiant", "dire"):
+                ps = [
+                    p for p in md["roster"]
+                    if p.get("faction") == fac and not p.get("leaver") and not p.get("abandoned")
+                ]
+                if len(ps) >= 3:
+                    sides[fac] = {
+                        "rules": [{"rule": "manual-confirm", "size": len(ps), "build": None}],
+                        "size": len(ps),
+                    }
+        else:
+            for fac in ("radiant", "dire"):
+                # disconnected/abandoned players are excluded from classification
+                # entirely: Dota auto-sells their items, which mimics empty/
+                # primitive builds. Bots never disconnect (leaver_status 0);
+                # unknown leaver status (no OpenDota doc) falls back to dotabuff's
+                # per-player "Abandoned" badge, and to a net-worth collapse guard
+                # inside classify_team.
+                ps = [
+                    p for p in md["roster"]
+                    if p.get("faction") == fac and not p.get("leaver") and not p.get("abandoned")
+                ]
+                if len(ps) >= 3:
+                    f = classify_team(ps, known)
+                    if f:
+                        sides[fac] = f
+                    # A complete side of already-known network accounts is
+                    # evidence on its own. The newer scripts swap builds from
+                    # game to game, but the operator still fields the same
+                    # accounts; a five-stack of known bots never becomes a
+                    # human team.
+                    if all(p.get("account_id") in known for p in ps):
+                        sides.setdefault(fac, {"rules": [], "size": 0})
+                        sides[fac]["rules"].append({
+                            "rule": "known-side",
+                            "size": len(ps),
+                            "build": None,
+                        })
+                        sides[fac]["size"] = max(sides[fac]["size"], len(ps))
+            # Structural rule: two complete premade 5-stacks in one lobby.
+            # The network releases stacks together so they match each other;
+            # once a known account is present, all ten players are bots. This
+            # is what catches the evolved scripts whose builds look ordinary.
+            if all(stacks.values()) and (
+                sides or any(p.get("account_id") in known for p in md["roster"])
+            ):
+                for fac in ("radiant", "dire"):
+                    sides.setdefault(fac, {"rules": [], "size": 0})
+                    sides[fac]["rules"].append({
+                        "rule": "full-stack-lobby",
+                        "size": FULL_STACK_MIN,
+                        "build": None,
+                    })
+                    sides[fac]["size"] = max(sides[fac]["size"], FULL_STACK_MIN)
         md["bot_sides"] = sides
         for p in md["roster"]:
             p["bot_side"] = p.get("faction") in sides
@@ -393,7 +497,8 @@ def load_review() -> dict:
     }
 
 
-def build_network() -> dict:
+def build_network(verdicts: dict | None = None) -> dict:
+    verdicts = verdicts or load_verdicts()
     excluded_ids = load_exclusions()
     review = load_review()
     matches = []
@@ -480,11 +585,17 @@ def build_network() -> dict:
 
     # ---- classify bot lobbies ----
     # Rule D needs the known-account set, which the classification itself
-    # produces: iterate to a fixpoint (converges in 2-3 passes).
-    known: set[int] = set()
-    for _ in range(4):
-        classify_matches(matches, known)
+    # produces: iterate to a fixpoint (converges in 2-3 passes). Review-page
+    # verdicts seed the loop ("bot": an account the reviewer confirmed) or
+    # veto it ("not-bot": an account that must not pull other lobbies in).
+    manual_bot = {aid for aid, v in verdicts["players"].items() if v.get("verdict") == "bot"}
+    manual_out = {aid for aid, v in verdicts["players"].items() if v.get("verdict") == "not-bot"}
+    known: set[int] = set(manual_bot)
+    for _ in range(6):
+        classify_matches(matches, known - manual_out, verdicts["matches"])
         ids = {p["account_id"] for md in matches for p in md["roster"] if p.get("bot_side") and p.get("account_id")}
+        ids -= manual_out
+        ids |= manual_bot
         if ids == known:
             break
         known = ids
@@ -539,6 +650,9 @@ def build_network() -> dict:
                 e["farm_games"] += 1
             if p.get("bot_side"):
                 e["bot_games"] += 1
+                dur_s = dur_to_s(md.get("duration")) or 0
+                if dur_s >= BOT_MIN_SECS_FOR_HOURS:
+                    e["bot_secs"] = e.get("bot_secs", 0) + dur_s
             e["match_ids"].append(md["match_id"])
             winner = (md.get("winner") or "").split(" ")[0].lower()
             e["lobby_matches"].append({
@@ -631,12 +745,24 @@ def build_network() -> dict:
             })
             continue
 
+        # review-page verdicts: a player marked not-bot is dropped even if a
+        # lobby rule swept them in; a player marked bot stays even without a
+        # single evidence-gated build
+        if e["account_id"] in manual_out:
+            pruned.append({
+                "account_id": e["account_id"], "names": e["names"],
+                "own_matches": e.get("own_matches") or 0,
+                "reason": "manual-review (review page)",
+            })
+            continue
+
         # prune rule: involvement = membership on a bot-classified side.
         # Accounts never seen on a bot side (true randoms/fillers) are
         # excluded — scraping their histories to "confirm" a negative wastes
         # requests and can never complete for 2500+ game profiles.
-        # Accounts with bot-side participation always stay.
-        if e["bot_games"] == 0:
+        # Accounts with bot-side participation always stay. A manual "bot"
+        # verdict keeps an account that has no classified lobby yet.
+        if e["bot_games"] == 0 and e["account_id"] not in manual_bot:
             fillers_n += 1
             pruned.append({
                 "account_id": e["account_id"], "names": e["names"],
@@ -822,8 +948,12 @@ def build_network() -> dict:
     kept = []
     for e in registry:
         c = per_player.get(e["account_id"]) or Counter()
-        e["bot_games"] = sum(c.values())
-        e["bot_hours"] = round(bot_secs.get(e["account_id"], 0) / 3600, 1)
+        # bot_games counts every lobby the account was classified into (all
+        # ten players in a structural lobby count). Evidence-gated builds are
+        # tracked separately: the scripts' newer situational builds rarely
+        # trip the item heuristics, but the lobby is still theirs.
+        e["evidence_games"] = sum(c.values())
+        e["bot_hours"] = round(e.get("bot_secs", 0) / 3600, 1)
         e["build_histogram"] = hist_rows(c, 15)
         # per-signature breakdown (era-aware: treads era, drums/primitive
         # era, stacked-item era, empty-build era). 'other' = team-rule-only
@@ -838,15 +968,25 @@ def build_network() -> dict:
             "primitive": sigs.get("primitive", 0),
             "other": sigs.get("clean", 0),
         }
-        # quarantine: every bot-side lobby fired exactly one rule, and no
-        # archived bot-signature games corroborate — too weak to list as
-        # involved (abandons, one-off trolls). Lobbies stay classified.
+        # quarantine: every bot-side lobby the account appeared in fired only
+        # weak rules (cohort), and no archived bot-signature game corroborates
+        # — too weak to list as involved (abandons, one-off trolls). Lobbies
+        # stay classified; a structural lobby or a manual "bot" verdict is
+        # strong evidence and never quarantines.
         rule_sets = [lobby_rules[mid] for mid in e["match_ids"] if mid in lobby_rules]
-        if rule_sets and all(len(s) == 1 for s in rule_sets) and e["account_id"] not in archived_games:
+        if (
+            rule_sets
+            and all(s <= WEAK_RULES for s in rule_sets)
+            and e["account_id"] not in archived_games
+            and e["account_id"] not in manual_bot
+        ):
             quarantined.append({
                 "account_id": e["account_id"], "names": e["names"],
                 "own_matches": e.get("own_matches") or 0,
                 "rules": sorted({next(iter(s)) for s in rule_sets}),
+                "lobby_matches": [
+                    m for m in (e.get("lobby_matches") or []) if m.get("bot_side")
+                ][:8],
                 "reason": "single-weak-evidence",
             })
             continue
@@ -1090,10 +1230,237 @@ def build_campaigns(matches: list, registry_by_id: dict, archived_games: dict[in
     return out
 
 
+def build_review_queue(network: dict, quarantined: list, verdicts: dict,
+                       already_reviewed: set[int] | None = None) -> dict:
+    """Cases worth a human look, for the internal review page.
+
+    Matches fall into three buckets:
+      * structural — classified only by the two-5-stacks rule (spot-check)
+      * weak       — classified only by cohort evidence (possible false positive)
+      * candidate  — unclassified, but network presence / builds / short game
+                     make it a plausible false negative
+
+    Players:
+      * quarantined accounts (one weak rule, no archived corroboration)
+      * repeat participants in unclassified lobbies who are not involved yet
+      * anyone the reviewer already marked (so a verdict can be changed)
+    """
+    registry = {e["account_id"]: e for e in network["players"]}
+    quarantined_by_id = {e["account_id"]: e for e in quarantined}
+    verdict_matches = verdicts.get("matches") or {}
+    verdict_players = verdicts.get("players") or {}
+    already_reviewed = already_reviewed or set()
+    known = set(registry)
+
+    def is_suspicious(p: dict, duration) -> bool:
+        if p.get("leaver") or p.get("abandoned") or p.get("net_worth_collapsed"):
+            return False
+        items = p.get("items") or []
+        return has_build_evidence(items, duration) and is_bot_build(items)
+
+    match_rows = []
+    for md in network["matches"]:
+        rules = {r["rule"] for f in (md.get("bot_sides") or {}).values() for r in f["rules"]}
+        classified = bool(md.get("bot_sides"))
+        if classified:
+            if rules == {"full-stack-lobby"}:
+                confidence = "structural"
+            elif rules <= WEAK_RULES:
+                confidence = "weak"
+            else:
+                # ordinary build-classified lobby: not a review case
+                continue
+        else:
+            confidence = "candidate"
+
+        active = [
+            p for p in md["roster"]
+            if not p.get("leaver") and not p.get("abandoned") and not p.get("net_worth_collapsed")
+        ]
+        secs = dur_to_s(md.get("duration")) or 0
+        two_stacks = all(full_stack_side(md, fac) for fac in ("radiant", "dire"))
+        known_n = sum(1 for p in active if p.get("account_id") in known)
+        suspect_n = sum(1 for p in active if is_suspicious(p, md.get("duration")))
+
+        if not classified:
+            # triage bar for false negatives: repeated network presence, a
+            # cluster of pathological builds, or a short full-stack lobby
+            if not (
+                known_n >= 2
+                or suspect_n >= 3
+                or (two_stacks and known_n >= 1)
+                or (known_n >= 1 and secs and secs < 1200 and suspect_n >= 1)
+            ):
+                continue
+
+        score = (3 if two_stacks else 0) + min(known_n, 5) + min(suspect_n, 4)
+        if secs and secs < 1200:
+            score += 2
+        if not classified:
+            score += 2
+
+        reasons = []
+        if two_stacks:
+            reasons.append("two complete 5-stacks")
+        if known_n:
+            reasons.append(f"{known_n} known account{'s' if known_n != 1 else ''}")
+        if suspect_n:
+            reasons.append(f"{suspect_n} suspicious build{'s' if suspect_n != 1 else ''}")
+        if secs and secs < 1200:
+            reasons.append(f"short game ({md.get('duration')})")
+        if md.get("has_opendota") is False:
+            reasons.append("no replay party data")
+        if any(p.get("leaver") or p.get("abandoned") for p in md["roster"]):
+            reasons.append("leaver in lobby")
+
+        match_rows.append({
+            "match_id": md["match_id"],
+            "date": md.get("date"),
+            "duration": md.get("duration"),
+            "secs": secs,
+            "mode": md.get("mode"),
+            "lobby": md.get("lobby"),
+            "region": md.get("region"),
+            "winner": md.get("winner"),
+            "radiant_win": md.get("radiant_win"),
+            "classified": classified,
+            "confidence": confidence,
+            "rules": sorted(rules),
+            "score": score,
+            "reasons": reasons,
+            "known": known_n,
+            "suspicious": suspect_n,
+            "has_opendota": bool(md.get("has_opendota")),
+            "verdict": (verdict_matches.get(md["match_id"]) or {}).get("verdict"),
+            "players": [
+                {
+                    "account_id": p.get("account_id"),
+                    "name": p.get("name"),
+                    "faction": p.get("faction"),
+                    "hero": p.get("hero"),
+                    "party_size": p.get("party_size"),
+                    "known": p.get("account_id") in known,
+                    "quarantined": p.get("account_id") in quarantined_by_id,
+                    "suspicious": is_suspicious(p, md.get("duration")),
+                    "leaver": bool(p.get("leaver")),
+                    "abandoned": bool(p.get("abandoned")),
+                    "items": [i["slug"] for i in (p.get("items") or [])],
+                }
+                for p in md["roster"]
+            ],
+        })
+
+    match_rows.sort(key=lambda m: (-m["score"], m.get("date") or ""))
+
+    # ---- player cases ----
+    names: dict[int, set] = {}
+    appearances: dict[int, dict] = {}
+    for md in network["matches"]:
+        for p in md["roster"]:
+            aid = p.get("account_id")
+            if not aid:
+                continue
+            if p.get("name"):
+                names.setdefault(aid, set()).add(p["name"])
+            if md.get("bot_sides"):
+                continue
+            a = appearances.setdefault(aid, {"games": 0, "first": None, "last": None})
+            a["games"] += 1
+            day = (md.get("date") or "")[:10]
+            if day:
+                if a["first"] is None or day < a["first"]:
+                    a["first"] = day
+                if a["last"] is None or day > a["last"]:
+                    a["last"] = day
+
+    rows = []
+    seen: set[int] = set()
+
+    def player_row(aid: int, reason: str) -> dict | None:
+        if aid in seen:
+            return None
+        # already excluded through the old profile/match buttons: don't ask
+        # again unless there is a review-page verdict to change
+        if aid in already_reviewed and aid not in verdict_players:
+            return None
+        seen.add(aid)
+        reg = registry.get(aid) or quarantined_by_id.get(aid) or {}
+        all_names = set(reg.get("names") or []) | names.get(aid, set())
+        a = appearances.get(aid) or {}
+        return {
+            "account_id": aid,
+            "names": sorted(all_names)[:3],
+            "reason": reason,
+            "rules": sorted(reg.get("rules") or []),
+            "lobbies": [
+                {
+                    "match_id": m.get("match_id"),
+                    "date": m.get("date"),
+                    "duration": m.get("duration"),
+                    "hero": m.get("hero"),
+                    "party_size": m.get("party_size"),
+                }
+                for m in (reg.get("lobby_matches") or [])
+                if m.get("bot_side")
+            ][:8],
+            "queue_games": a.get("games") or 0,
+            "first": a.get("first"),
+            "last": a.get("last"),
+            "bot_games": reg.get("bot_games") or 0,
+            "bot_hours": reg.get("bot_hours") or 0,
+            "quarantined": aid in quarantined_by_id,
+            "involved": aid in registry,
+            "verdict": (verdict_players.get(aid) or {}).get("verdict"),
+        }
+
+    for e in quarantined:
+        row = player_row(e["account_id"], "single weak rule, no archived corroboration")
+        if row:
+            rows.append(row)
+    for aid, a in appearances.items():
+        if aid in known or aid in quarantined_by_id:
+            continue
+        if a["games"] >= 2:
+            row = player_row(aid, f"repeat participant in {a['games']} unclassified lobbies")
+            if row:
+                rows.append(row)
+    for aid, v in verdict_players.items():
+        row = player_row(aid, "reviewed earlier")
+        if row:
+            row["verdict"] = v.get("verdict")
+            rows.append(row)
+
+    rows.sort(key=lambda r: (-(r["queue_games"]), -(r["bot_games"]), r["account_id"]))
+
+    # hero display name -> icon filename for the review page (Dotabuff's
+    # filenames are not always the naive slug: "Nature's Prophet" is
+    # natures-prophet.jpg, "Queen of Pain" is queenofpain.jpg)
+    hero_slugs = {}
+    hero_dir = ROOT / "site" / "public" / "assets" / "heroes"
+    if hero_dir.is_dir():
+        for f in hero_dir.glob("*.jpg"):
+            hero_slugs[re.sub(r"[^a-z0-9]+", "", f.stem.lower())] = f.stem
+
+    return {
+        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "heroSlugs": hero_slugs,
+        "matches": match_rows,
+        "players": rows,
+        "counts": {
+            "matches": len(match_rows),
+            "players": len(rows),
+            "structural": sum(1 for m in match_rows if m["confidence"] == "structural"),
+            "weak": sum(1 for m in match_rows if m["confidence"] == "weak"),
+            "candidates": sum(1 for m in match_rows if m["confidence"] == "candidate"),
+        },
+    }
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     review = load_review()
-    network = build_network()
+    verdicts = load_verdicts()
+    network = build_network(verdicts)
     pruned_ids = {p["account_id"] for p in network["pruned"]}
     players = build_players({m["match_id"]: m for m in network["matches"]}, exclude=pruned_ids | review["players"],
                             review_matches=review["matches"])
@@ -1241,6 +1608,17 @@ def main():
         "accounts": quarantined,
     }, ensure_ascii=False))
     print(f"quarantined.json: {len(quarantined)} accounts")
+
+    # internal review page: low-confidence matches and players, with the
+    # reviewer's verdicts merged in for display
+    review_queue = build_review_queue(
+        network, quarantined, verdicts,
+        set(load_exclusions()) | review["players"],
+    )
+    (ROOT / "data" / "network" / "review_queue.json").write_text(
+        json.dumps(review_queue, ensure_ascii=False)
+    )
+    print(f"review_queue.json: {review_queue['counts']}")
 
     (OUT / "meta.json").write_text(json.dumps({
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
