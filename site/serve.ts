@@ -14,6 +14,29 @@ const DIST_ROOT = `${SITE_ROOT}dist`;
 const LOGS_DIR = `${SITE_ROOT}logs`;
 await Deno.mkdir(LOGS_DIR, { recursive: true });
 
+// The server hosts long scrapes as child processes, so it must never die on a
+// stray rejection or handler error: everything is logged instead, and a
+// supervisor loop outside deno can restart it if it ever goes down.
+const ERROR_LOG = `${LOGS_DIR}/serve-errors.log`;
+const AUTOSTART_FILE = `${LOGS_DIR}/autostart.json`;
+const RUNNING_FILE = `${LOGS_DIR}/running-job.json`;
+function logError(where: string, err: unknown) {
+  const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+  const line = `[${new Date().toISOString()}] ${where}: ${detail}\n`;
+  console.error(line.trimEnd());
+  try {
+    Deno.writeTextFileSync(ERROR_LOG, line, { append: true, create: true });
+  } catch { /* logging must never throw */ }
+}
+globalThis.addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  logError("unhandledrejection", e.reason);
+});
+globalThis.addEventListener("error", (e) => {
+  e.preventDefault();
+  logError("uncaught error", (e as ErrorEvent).error ?? (e as ErrorEvent).message);
+});
+
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -101,42 +124,82 @@ function makeJob(type: JobType, accountId?: number, opts?: Record<string, number
 async function runJob(job: Job) {
   job.status = "running";
   job.started = Date.now();
-  // remove any stale progress file from a previous incarnation of this id
   try {
-    await Deno.remove(`${PROJECT_ROOT}data/progress/job-${job.id}.json`);
-  } catch { /* none */ }
-  console.log(`[job ${job.id}] start: ${job.label}`);
-  const file = await Deno.open(job.logFile, { write: true, create: true, truncate: true });
-  // merge stderr into stdout inside bash — a single stream is piped, so the
-  // child can never deadlock on a full pipe buffer. setsid gives the chain its
-  // own process group so cancel can kill every child at once.
-  const cmd = new Deno.Command("setsid", {
-    args: ["bash", "-c", `{ ${job.cmd} ; } 2>&1`],
-    cwd: PROJECT_ROOT,
-    stdout: "piped",
-    stderr: "null",
-    env: { JOB_ID: String(job.id) },
-  });
-  const child = cmd.spawn();
-  job.childPid = child.pid;
-  await child.stdout.pipeTo(file.writable);
-  const status = await child.status;
-  if (job.cancelRequested && status.signal === "SIGTERM") {
-    job.status = "cancelled";
-  } else {
-    job.status = status.success ? "done" : "failed";
+    // remove any stale progress file from a previous incarnation of this id
+    try {
+      await Deno.remove(`${PROJECT_ROOT}data/progress/job-${job.id}.json`);
+    } catch { /* none */ }
+    console.log(`[job ${job.id}] start: ${job.label}`);
+    const file = await Deno.open(job.logFile, { write: true, create: true, truncate: true });
+    try {
+      // merge stderr into stdout inside bash — a single stream is piped, so the
+      // child can never deadlock on a full pipe buffer. setsid gives the chain its
+      // own process group so cancel can kill every child at once.
+      const cmd = new Deno.Command("setsid", {
+        args: ["bash", "-c", `{ ${job.cmd} ; } 2>&1`],
+        cwd: PROJECT_ROOT,
+        stdout: "piped",
+        stderr: "null",
+        env: { JOB_ID: String(job.id) },
+      });
+      const child = cmd.spawn();
+      job.childPid = child.pid;
+      // remember the job's process group so a restarted server can kill any
+      // leftover scrape instead of running a second one alongside it
+      try {
+        await Deno.writeTextFile(RUNNING_FILE, JSON.stringify({ id: job.id, pgid: child.pid, label: job.label, started: Date.now() }));
+      } catch (e) {
+        logError("writing running-job file", e);
+      }
+      await child.stdout.pipeTo(file.writable);
+      const status = await child.status;
+      if (job.cancelRequested && status.signal === "SIGTERM") {
+        job.status = "cancelled";
+      } else {
+        job.status = status.success ? "done" : "failed";
+      }
+    } finally {
+      try {
+        file.close();
+      } catch { /* pipeTo already closed it */ }
+    }
+    job.finished = Date.now();
+    console.log(`[job ${job.id}] ${job.status}`);
+    try {
+      await Deno.remove(RUNNING_FILE);
+    } catch { /* none */ }
+    // a finished/cancelled continuous-expansion job should not be resumed by
+    // the supervisor after a restart
+    if (job.type === "auto") {
+      try {
+        await Deno.remove(AUTOSTART_FILE);
+      } catch { /* none */ }
+    }
+    // auto-rebuild so new scrape progress is visible without manual action
+    if (job.status === "done" && job.type !== "rebuild") {
+      const rb = makeJob("rebuild");
+      jobs.push(rb);
+      runJob(rb).catch((e) => logError(`rebuild after job ${job.id}`, e));
+      return; // busy stays true; the rebuild job releases it when done
+    }
+    busy = false;
+    startNext();
+  } catch (err) {
+    // a bookkeeping or spawn failure must never take the server down with it
+    logError(`job ${job.id} (${job.label})`, err);
+    job.status = "failed";
+    job.finished = Date.now();
+    try {
+      await Deno.remove(RUNNING_FILE);
+    } catch { /* none */ }
+    if (job.type === "auto") {
+      try {
+        await Deno.remove(AUTOSTART_FILE);
+      } catch { /* none */ }
+    }
+    busy = false;
+    startNext();
   }
-  job.finished = Date.now();
-  console.log(`[job ${job.id}] ${job.status}`);
-  // auto-rebuild so new scrape progress is visible without manual action
-  if (job.status === "done" && job.type !== "rebuild") {
-    const rb = makeJob("rebuild");
-    jobs.push(rb);
-    runJob(rb).then(() => { /* runJob handles busy/startNext */ });
-    return; // busy stays true; the rebuild job releases it when done
-  }
-  busy = false;
-  startNext();
 }
 
 function cancelJob(id: number): boolean {
@@ -163,7 +226,7 @@ function startNext() {
   const next = jobs.find((j) => j.status === "queued");
   if (!next) return;
   busy = true;
-  runJob(next);
+  runJob(next).catch((e) => logError(`startNext job ${next.id}`, e));
 }
 
 async function logTail(job: Job, max = 2400): Promise<string> {
@@ -223,6 +286,18 @@ async function handleApi(req: Request): Promise<Response | undefined> {
     }
     if ((type === "full" || type === "deep") && !accountId) {
       return json({ error: "account_id required" }, 400);
+    }
+    // remember a continuous-expansion request so the supervisor can resume it
+    // if this server ever goes down (all scrape steps are resumable)
+    if (type === "auto" && body.forever) {
+      try {
+        await Deno.writeTextFile(
+          AUTOSTART_FILE,
+          JSON.stringify({ type: "auto", forever: true, rounds: body.rounds, deep_limit: body.deep_limit }),
+        );
+      } catch (e) {
+        logError("writing autostart file", e);
+      }
     }
     const job = makeJob(type, accountId, body);
     jobs.push(job);
@@ -325,6 +400,43 @@ async function handleApi(req: Request): Promise<Response | undefined> {
 
   return json({ error: "not found" }, 404);
 }
+
+// After a restart, a scrape may still be alive from the previous server (the
+// job process group is detached on purpose). Kill it before resuming, or the
+// resumed job would run a second scraper alongside the orphan.
+async function killLeftoverJob() {
+  try {
+    const state = JSON.parse(await Deno.readTextFile(RUNNING_FILE));
+    const pgid = Number(state?.pgid);
+    if (pgid > 0) {
+      const alive = new Deno.Command("pkill", { args: ["-0", "-g", String(pgid)] }).outputSync();
+      if (alive.success) {
+        console.log(`[serve] killing leftover job process group ${pgid} (${state.label ?? "unknown"})`);
+        new Deno.Command("pkill", { args: ["-TERM", "-g", String(pgid)] }).outputSync();
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+    }
+  } catch { /* no leftovers */ }
+  try {
+    await Deno.remove(RUNNING_FILE);
+  } catch { /* none */ }
+}
+await killLeftoverJob();
+
+// resume a continuous-expansion job after a server restart: the supervisor
+// brings the server back, and every scrape step is resumable, so the round
+// loop simply picks up where it left off
+async function resumeAutostart() {
+  try {
+    const cfg = JSON.parse(await Deno.readTextFile(AUTOSTART_FILE));
+    if (cfg?.type !== "auto") return;
+    const job = makeJob("auto", undefined, cfg);
+    jobs.push(job);
+    console.log(`[serve] resuming continuous expansion as job ${job.id}`);
+    startNext();
+  } catch { /* nothing to resume */ }
+}
+await resumeAutostart();
 
 Deno.serve(async (req: Request) => {
   const { pathname } = new URL(req.url);
