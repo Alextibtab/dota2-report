@@ -119,7 +119,8 @@ offline once the CSS/fonts/icons are in the cache.
 - `site/static/live.html` — **/live** dashboard: progress bars, counters, log tails, cancel
 - `site/static/review.html` — **/review** case desk: low-confidence matches and players,
   verdicts saved to `data/network/review_verdicts.json`
-- `make-deploy-snapshot.sh` — builds `site/dist` for static hosting
+- `make-deploy-snapshot.sh` — builds `site/dist` and mirrors it to `site/dist-deploy`
+- `deploy.sh` — builds and deploys the static site to Deno Deploy
 
 Jobs write structured progress to `data/progress/job-<id>.json` (page counters,
 match counts, OpenDota phases) which the server merges into `/api/jobs`; the
@@ -145,11 +146,14 @@ dataset + Astro site, so the report always reflects the latest scrape.
   a lobby or account, `not-bot` removes it, `later` keeps it in the queue. The exclude
   buttons on player and match pages write to `data/network/review.json`; `/live` shows that
   filter list. Fold permanent exclusions into `excluded.json`.
-- Deploys are static: `bash make-deploy-snapshot.sh` then upload `site/dist`
-  with `deno deploy` (see the script header for the exact command). Client-side
-  JSON is written as `report-data/**.json.gz` and inflated with
-  `DecompressionStream`, keeping the deployment (~813 MiB) under Deno Deploy's
-  1 GiB limit; the build script fails if that budget is exceeded.
+- Deploys are static: `bash deploy.sh` builds `site/dist-deploy` (the static
+  directory configured on the Deno Deploy app), stages it outside the repo
+  (the CLI excludes generated files via `.gitignore`) and runs
+  `deno deploy --prod`. Authenticate once via the `deno deploy` browser flow
+  (token in the system keyring) or `DENO_DEPLOY_TOKEN`. Client-side JSON is
+  written as `report-data/**.json.gz` and inflated with `DecompressionStream`,
+  keeping the deployment (~812 MiB) under Deno Deploy's 1 GiB limit; the build
+  script fails if that budget is exceeded.
 
 ## License
 
