@@ -101,7 +101,7 @@ const singles = Array.from({ length: stacksStats.stats.singles });
   <script is:inline>
     (function () {
       const T = window.__pagedTables;
-      fetch("/report-data/stacks.json").then((r) => r.json()).then(({ stacks, memberInfo }) => {
+      fetchJsonGz("/report-data/stacks.json.gz").then(({ stacks, memberInfo }) => {
         window.__stackMemberInfo = memberInfo;
         const initSet = (ids, rows) => T.init({
           tbody: document.getElementById(ids.tbody),

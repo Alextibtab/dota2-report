@@ -305,7 +305,7 @@ const labelEvery = Math.max(1, Math.ceil(buckets.length / 4), Math.ceil(48 / bar
     (function () {
       const T = window.__pagedTables;
       const aid = document.getElementById("m-tbody").dataset.aid;
-      fetch(`/report-data/players/${aid}.json`).then((r) => r.json()).then(({ rows }) => {
+      fetchJsonGz(`/report-data/players/${aid}.json.gz`).then(({ rows }) => {
         const e = T.esc;
         function rowHtml(m) {
           const items = (m.items || []).slice(0, 6).map((i) =>

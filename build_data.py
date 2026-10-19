@@ -13,6 +13,7 @@ Writes:
 Run before building: python3 build_data.py && (cd site && deno task build)
 """
 
+import gzip
 import hashlib
 import json
 import re
@@ -278,6 +279,23 @@ def load_json(p: Path):
         return json.loads(p.read_text())
     except Exception:
         return None
+
+
+def write_payload(path: Path, obj) -> None:
+    """Write a client-side JSON payload, gzipped.
+
+    Deno Deploy caps a deployment at 1 GiB. The dossier and per-build
+    payloads are ~324 MiB of JSON but ~33 MiB gzipped; the pages inflate
+    them with DecompressionStream (see Base.astro). Only the .gz file is
+    written — the stale plain .json is removed so it cannot ship by
+    accident.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    plain = path.with_suffix("") if path.suffix == ".gz" else path
+    if plain != path and plain.exists():
+        plain.unlink()
+    data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    path.write_bytes(gzip.compress(data, 6))
 
 
 def build_players(network_matches: dict[int, dict] | None = None, exclude: set[int] | None = None,
@@ -888,7 +906,7 @@ def build_network(verdicts: dict | None = None) -> dict:
     # keep serving pages from an older build
     for stale in (PUB / "builds", PUB / "players"):
         if stale.is_dir():
-            for f in stale.glob("*.json"):
+            for f in stale.glob("*.json*"):
                 f.unlink()
     (PUB / "builds").mkdir(parents=True, exist_ok=True)
     for k, v in agg_builds.most_common():
@@ -903,9 +921,9 @@ def build_network(verdicts: dict | None = None) -> dict:
              "games": g}
             for aid, g in sorted(bi["accounts"].items(), key=lambda x: -x[1])
         ]
-        (PUB / "builds" / f"{bid}.json").write_text(json.dumps({
+        write_payload(PUB / "builds" / f"{bid}.json.gz", {
             "matches": all_ms, "accounts": accounts,
-        }, ensure_ascii=False))
+        })
         builds_out.append({
             "id": bid,
             "items": list(k),
@@ -1496,8 +1514,7 @@ def main():
             if m.get("bot_side") and m["match_id"] not in {a["match_id"] for a in d["matches"]}
         ]
         rows = sorted([*d["matches"], *lobby_extra], key=lambda m: (m.get("date") or ""))
-        (PUB / "players").mkdir(parents=True, exist_ok=True)
-        (PUB / "players" / f"{d['account_id']}.json").write_text(json.dumps({"rows": rows}, ensure_ascii=False))
+        write_payload(PUB / "players" / f"{d['account_id']}.json.gz", {"rows": rows})
         d["stats"]["build_histogram"] = e.get("build_histogram") or {"rows": [], "others": 0, "unique": 0, "total": 0}
         d["playtime"]["bot_hours"] = e.get("bot_hours") or 0
         # heroes played = archive heroes + heroes seen in verified lobby games
@@ -1537,7 +1554,7 @@ def main():
             "deep": r.get("deep_games") or 0,
         })
     cards.sort(key=lambda c: (-c["botGames"], -c["matches"]))
-    (PUB / "player_cards.json").write_text(json.dumps({"cards": cards}, ensure_ascii=False))
+    write_payload(PUB / "player_cards.json.gz", {"cards": cards})
     print(f"player_cards.json: {len(cards)} cards")
     (OUT / "players.json").write_text(json.dumps(players, ensure_ascii=False))
     print(f"players.json: {len(players)} dossier(s) ({len(pruned_ids)} pruned)")
@@ -1556,7 +1573,7 @@ def main():
         "stats": {"recurring": sum(1 for g in stacks if g["matches"] >= 2), "singles": sum(1 for g in stacks if g["matches"] == 1)},
         "memberInfo": {str(e["account_id"]): {"name": (e.get("names") or [None])[0], "dossier": e["has_dossier"]} for e in network["players"]},
     }
-    (PUB / "stacks.json").write_text(json.dumps(stacks_payload, ensure_ascii=False))
+    write_payload(PUB / "stacks.json.gz", stacks_payload)
     # the stacks page resolves its stat counts from this copy at build time —
     # totals/stats only, so the full payload stays client-fetched instead of
     # baked into the bundle
@@ -1590,9 +1607,9 @@ def main():
     (OUT / "campaigns.json").write_text(json.dumps({"campaigns": campaigns}, ensure_ascii=False))
     print(f"campaigns.json: {len(campaigns)} campaign(s)")
 
-    (PUB / "campaigns.json").write_text((OUT / "campaigns.json").read_text())
+    write_payload(PUB / "campaigns.json.gz", {"campaigns": campaigns})
     (OUT / "builds.json").write_text(json.dumps({"builds": builds}, ensure_ascii=False))
-    (PUB / "builds.json").write_text((OUT / "builds.json").read_text())
+    write_payload(PUB / "builds.json.gz", {"builds": builds})
     print(f"builds.json: {len(builds)} build(s)")
 
     # involved set for the scraper: bot-side participation is defined here

@@ -62,7 +62,7 @@ const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
           </div>
         </a>`;
       }
-      fetch("/report-data/player_cards.json").then((r) => r.json()).then(({ cards }) => {
+      fetchJsonGz("/report-data/player_cards.json.gz").then(({ cards }) => {
         T.init({
           tbody: document.getElementById("p-grid"),
           search: document.getElementById("p-search"),

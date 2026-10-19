@@ -104,7 +104,7 @@ const slots = b.items.length ? b.items : Array(6).fill("");
     (function () {
       const T = window.__pagedTables;
       const e = T.esc;
-      fetch(`/report-data/builds/${buildId}.json`).then((r) => r.json()).then(({ matches, accounts }) => {
+      fetchJsonGz(`/report-data/builds/${buildId}.json.gz`).then(({ matches, accounts }) => {
         document.getElementById("ba-total").textContent = accounts.length.toLocaleString("en-US");
         T.init({
           tbody: document.getElementById("bm-tbody"),

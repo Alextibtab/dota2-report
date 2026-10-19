@@ -62,6 +62,21 @@ const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
       }
     })();
   </script>
+  <script is:inline>
+    // Report payloads (/report-data/**.json.gz) ship gzipped to stay under
+    // Deno Deploy's 1 GiB deployment limit. Inflate them before use.
+    // DecompressionStream is in every current browser; if the host already
+    // decoded the response (content-encoding set), res.json() works directly.
+    window.fetchJsonGz = async function (url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status + " for " + url);
+      if (res.headers.get("content-encoding")) return res.json();
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("This browser cannot decompress the report data — please update it.");
+      }
+      return new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json();
+    };
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link

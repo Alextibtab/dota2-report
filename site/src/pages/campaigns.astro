@@ -168,7 +168,7 @@ const list = campaigns.campaigns.slice().reverse();
           <td class="text-slate-400">${e(m.mode || m.lobby || "—")}</td>
           <td class="tabular-nums text-slate-400">${e(m.duration || "—")}</td>
         </tr>`;
-      fetch("/report-data/campaigns.json").then((r) => r.json()).then(({ campaigns }) => {
+      fetchJsonGz("/report-data/campaigns.json.gz").then(({ campaigns }) => {
         for (const c of campaigns) {
           const cid = String(c.id);
           const acc = {

@@ -146,7 +146,10 @@ dataset + Astro site, so the report always reflects the latest scrape.
   buttons on player and match pages write to `data/network/review.json`; `/live` shows that
   filter list. Fold permanent exclusions into `excluded.json`.
 - Deploys are static: `bash make-deploy-snapshot.sh` then upload `site/dist`
-  with `deno deploy` (see the script header for the exact command).
+  with `deno deploy` (see the script header for the exact command). Client-side
+  JSON is written as `report-data/**.json.gz` and inflated with
+  `DecompressionStream`, keeping the deployment (~813 MiB) under Deno Deploy's
+  1 GiB limit; the build script fails if that budget is exceeded.
 
 ## License
 
