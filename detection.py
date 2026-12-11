@@ -162,21 +162,84 @@ def signature_of(items: list) -> str:
     return "clean"
 
 
-def active_items(p: dict) -> list:
-    # neutrals and the backpack strip are excluded — only the real item
-    # build matters; capped to the 6 real inventory slots
-    return sorted(
-        i["slug"] for i in (p.get("items") or [])
-        if i.get("slot") == "active" and i.get("slug") not in NEUTRAL_SLUGS
-    )[:6]
-
-
 def active_slugs(p: dict) -> tuple:
+    """The player's real item build: active-slot items, neutrals excluded,
+    capped to the six inventory slots, sorted so builds compare regardless of
+    slot order. Rows without slot information (personal match archives) count
+    every item as active."""
     slugs = [
         i["slug"] for i in (p.get("items") or [])
         if (not i.get("slot") or i.get("slot") == "active") and i["slug"] not in NEUTRAL_SLUGS
     ]
     return tuple(sorted(slugs[:6]))
+
+
+# Boots-only builds: the inventory holds nothing but boots. In the lobbies
+# where all ten players hold Power Treads, these seven items are everything
+# that turns up (bar about twenty stray items in 12,000 games): finished Power
+# Treads, the odd pair of Arcane Boots, and the parts Power Treads are made of.
+BOOTS_FINISHED = {"power-treads", "arcane-boots"}
+BOOTS_PARTS = {"boots-of-speed", "gloves-of-haste", "belt-of-strength", "robe-of-the-magi", "band-of-elvenskin"}
+
+
+def is_boots_only(build) -> bool:
+    """True when a final build (item slugs, neutrals already removed) has at
+    least one finished pair of boots and nothing that is not boots or a Power
+    Treads part. An empty inventory is not a boots-only build."""
+    return (
+        any(i in BOOTS_FINISHED for i in build)
+        and all(i in BOOTS_FINISHED or i in BOOTS_PARTS for i in build)
+    )
+
+
+# ---- matching builds across a team ----
+# Five people picking five heroes do not end up with the same inventory. Over
+# the 6,000 sides of the random control sample, the average overlap between
+# two teammates' final items never passes 0.4 (one side excepted: five players
+# holding three or four Bracers each, eight minutes in). On the sides where
+# everybody builds boots, or everybody builds Bracers, it sits above 0.9.
+#
+# A side has matching builds when at least UNIFORM_MIN_PLAYERS of its players
+# each share, on average, at least UNIFORM_MIN_SIMILARITY of their items with
+# the others in the group. Inventories of fewer than UNIFORM_MIN_ITEMS items
+# are left out: two empty inventories are not a shared build.
+UNIFORM_MIN_PLAYERS = 4
+UNIFORM_MIN_ITEMS = 2
+UNIFORM_MIN_SIMILARITY = 0.6
+
+
+def build_similarity(a, b) -> float:
+    """Share of items two final builds have in common, counting copies:
+    items held by both over items held by either (0.0 to 1.0)."""
+    ca, cb = Counter(a), Counter(b)
+    either = sum((ca | cb).values())
+    return sum((ca & cb).values()) / either if either else 0.0
+
+
+def uniform_group(builds: list) -> list[int]:
+    """Indexes of the players on one side whose final builds match each
+    other, or [] when fewer than UNIFORM_MIN_PLAYERS do.
+
+    Starts from every player with a build and drops the one least like the
+    rest until everyone left shares, on average, UNIFORM_MIN_SIMILARITY of
+    their items with the others. A human who queued with four scripted
+    accounts falls out of the group; the four stay."""
+    group = [i for i, b in enumerate(builds) if len(b) >= UNIFORM_MIN_ITEMS]
+    while len(group) >= UNIFORM_MIN_PLAYERS:
+        fit = {
+            i: sum(build_similarity(builds[i], builds[j]) for j in group if j != i) / (len(group) - 1)
+            for i in group
+        }
+        worst = min(group, key=lambda i: fit[i])
+        if fit[worst] >= UNIFORM_MIN_SIMILARITY:
+            return group
+        group.remove(worst)
+    return []
+
+
+def active_items(p: dict) -> list:
+    """List form of active_slugs (kept for callers that count items)."""
+    return list(active_slugs(p))
 
 
 def nw_gold(s: str | None) -> int | None:
@@ -201,3 +264,72 @@ def dur_to_s(d: str | None) -> int | None:
     if len(parts) == 3:
         return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
     return None
+
+
+# ---- short ranked games (the win-rate signature) ----
+# The newer accounts buy ordinary items, so builds no longer identify them.
+# What they cannot hide is the result sheet: ranked games that end between
+# ten and twenty minutes, lost (or won) almost every time. An honest player
+# sees few ranked games that short and wins about half of them; losing 27 of
+# 30 by chance has a probability near 4 in a million.
+SHORT_RANKED_MIN_SECS = 600
+SHORT_RANKED_MAX_SECS = 1200
+THROW_MIN_GAMES = 30
+THROW_MAX_WIN_RATE = 0.10
+BOOST_MIN_WIN_RATE = 0.90
+
+
+def is_short_ranked(lobby: str | None, secs: int | None) -> bool:
+    """A ranked game that ended between ten and twenty minutes."""
+    return (
+        (lobby or "").strip().lower() == "ranked"
+        and secs is not None
+        and SHORT_RANKED_MIN_SECS <= secs < SHORT_RANKED_MAX_SECS
+    )
+
+
+def short_ranked_role(games: int, wins: int) -> str | None:
+    """'thrower' (loses nearly all of them), 'boosted' (wins nearly all of
+    them) or None, over an account's short ranked games."""
+    if games < THROW_MIN_GAMES:
+        return None
+    rate = wins / games
+    if rate <= THROW_MAX_WIN_RATE:
+        return "thrower"
+    if rate >= BOOST_MIN_WIN_RATE:
+        return "boosted"
+    return None
+
+
+# ---- games that end on the fifteen-minute mark ----
+# Ten times as many archived games end in the twenty seconds after 15:00 as in
+# the twenty before it: a full party can end a game there. Across accounts
+# with party-of-five games, about 0.5% of those games end in that minute. The
+# accounts below end a fifth or more of theirs there, at an ordinary win
+# rate and mostly in the unranked queue: two of the network's parties meeting
+# and stopping as soon as the game allows.
+FIFTEENTH_MIN_SECS = 900
+FIFTEENTH_MAX_SECS = 960
+TIMED_MIN_GAMES = 30
+TIMED_MIN_SHARE = 0.20
+
+
+def is_matchmaking(lobby: str | None) -> bool:
+    """Public matchmaking, ranked or not (no bot, practice or cup lobbies)."""
+    return (lobby or "").strip().lower() in ("normal", "ranked")
+
+
+def in_fifteenth_minute(secs: int | None) -> bool:
+    """A game that ended between 15:00 and 15:59."""
+    return secs is not None and FIFTEENTH_MIN_SECS <= secs < FIFTEENTH_MAX_SECS
+
+
+def is_timed_account(party5_games: int, fifteenth_minute_games: int) -> bool:
+    """True when an account's party-of-five games end on the fifteen-minute
+    mark far too often: at least TIMED_MIN_GAMES of them, making up at least
+    TIMED_MIN_SHARE of all its party-of-five matchmaking games."""
+    return (
+        fifteenth_minute_games >= TIMED_MIN_GAMES
+        and party5_games > 0
+        and fifteenth_minute_games / party5_games >= TIMED_MIN_SHARE
+    )

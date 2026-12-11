@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Raw-page evidence archive: compression, asset caching and local viewing.
 
-The scraper stores every Dotabuff page it fetches as raw HTML under
-data/players/<id>/raw/ and data/matches/<id>.html. Nothing in the build
-pipeline reads them again — they are the evidence layer: the original bytes
-prove what Dotabuff served at scrape time, even if profiles later go private
-or pages change. They are also big (about 10 GB versus 1.2 GB of parsed JSON),
-so this tool packs them into zstd-compressed tars and can serve them locally
-with the original Dotabuff stylesheets applied.
+The scraper used to store every Dotabuff page it fetched as raw HTML under
+data/players/<id>/raw/ and data/matches/<id>.html. It no longer does (the
+pages grew to 56 GB and nothing in the build pipeline reads them), so this
+tool now mostly serves what was already packed: the zstd-compressed tars in
+data/archive/, viewable locally with the original Dotabuff stylesheets
+applied. `compress` still packs any raw HTML it finds under data/.
 
     python3 tools/archive_raw.py assets                # cache CSS/fonts/icons referenced by the pages
     python3 tools/archive_raw.py compress              # pack raw HTML into data/archive/ (originals kept)

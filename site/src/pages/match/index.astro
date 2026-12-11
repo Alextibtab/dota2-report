@@ -1,0 +1,127 @@
+---
+// One page for every match (/match/?id=<match id>); the record itself is
+// fetched from /report-data/matches/<id>.json.gz. A page per match would be
+// 400,000 near-identical files, more than the deployment has room for.
+import Base from "../../layouts/Base.astro";
+---
+<Base title="Match">
+  <div id="match">
+    <p class="loading">Loading match...</p>
+  </div>
+  <noscript><p class="loading">This page needs JavaScript to show the match.</p></noscript>
+
+  <script>
+    import { esc, day, fetchJsonGz, loadError, inventory, heroIcon, playerTag, kindPill, ruleLines, pageId, setTitle, FOCUS } from "../../client/report.js";
+
+    const root = document.getElementById("match")!;
+    const id = pageId();
+    const TEAMS = [
+      { key: "radiant", name: "Radiant", color: "text-win" },
+      { key: "dire", name: "Dire", color: "text-loss" },
+    ];
+    const stack = (n) => (n === 1 ? "solo" : `party of ${n}`);
+
+    function partyLine(m) {
+      if (!m.parties.length) return "";
+      const source = {
+        opendota: "Parties (from OpenDota)",
+        partial: "Parties (partly from OpenDota, partly guessed from the teams)",
+        inferred: "Parties are a guess from the teams, there's no party data for this match",
+      }[m.party_source] || "Parties";
+      const list = m.parties.map((p) => `${p.faction === "radiant" ? "Radiant" : "Dire"} ${stack(p.size)}`).join(", ");
+      return `<p class="mt-3 text-[12.5px] text-plate-ink-2">${source}: ${esc(list)}.</p>`;
+    }
+
+    function why(m) {
+      const sides = TEAMS.filter((t) => m.sides[t.key]);
+      if (!sides.length) {
+        return `<section class="mt-7">
+          <h2 class="text-[15px] font-extrabold">Not flagged</h2>
+          <p class="mt-1.5 max-w-[70ch] text-[13.5px] text-ink-2">${FOCUS === "builds"
+            ? "I looked at this game because a flagged account played in it, but neither team finished on matching items, so it doesn't count."
+            : "I looked at this game because a flagged account played in it, but nothing about it stands out, so it doesn't count."}</p>
+        </section>`;
+      }
+      return `<section class="mt-7">
+        <h2 class="text-[15px] font-extrabold">Why this game is flagged</h2>
+        <div class="mt-3 grid gap-x-10 gap-y-5 md:grid-cols-2">
+          ${sides.map((t) => `<div>
+            <h3 class="text-[13px] font-bold ${t.color}">${t.name}</h3>
+            <ul class="evidence mt-1.5">${ruleLines(m.sides[t.key])}</ul>
+          </div>`).join("")}
+        </div>
+      </section>`;
+    }
+
+    // On a phone the items are the point, so they sit right after the player:
+    // the hero shrinks to its icon and the smaller slots keep all six in view.
+    const narrow = window.matchMedia("(max-width: 639px)").matches;
+
+    function team(m, t) {
+      const roster = m.roster.filter((p) => p.faction === t.key);
+      const flagged = !!m.sides[t.key];
+      // a team that queued as one party says so once, in its heading; the
+      // per-player column is only for teams made of several parties
+      const sizes = new Set(roster.map((p) => p.party || 0));
+      const oneParty = sizes.size === 1 && roster[0]?.party === roster.length;
+      const partyCol = !oneParty && roster.some((p) => p.party);
+      const note = [flagged ? "flagged team" : "not flagged", oneParty ? `queued as a party of ${roster.length}` : ""].filter(Boolean).join(", ");
+      return `<section class="mt-8">
+        <div class="flex flex-wrap items-baseline gap-3 border-b-2 border-ink pb-1.5">
+          <h2 class="text-[15px] font-extrabold ${t.color}">${t.name}</h2>
+          <span class="text-[12.5px] text-ink-3">${note}</span>
+        </div>
+        <div class="overflow-x-auto">
+        <table class="data w-full ${partyCol ? "min-w-[708px]" : "min-w-[608px]"} table-fixed sm:min-w-[720px]">
+          <colgroup><col class="w-[136px] sm:w-[27%]"><col class="w-[50px] sm:w-[20%]"><col class="w-[172px] sm:w-[24%]"><col class="w-[70px] sm:w-[7%]"><col class="w-[90px] sm:w-[10%]"><col class="w-[90px] sm:w-[10%]">${partyCol ? `<col class="w-[100px]">` : ""}</colgroup>
+          <thead><tr><th>Player</th><th>Hero</th><th>Final items</th><th class="text-right">Level</th><th class="text-right">K/D/A</th><th class="text-right">Net worth</th>${partyCol ? "<th>Party</th>" : ""}</tr></thead>
+          <tbody>${roster.map((p) => `<tr>
+            <td><span class="flex min-w-0 items-center gap-2">${playerTag(p)}${p.left ? `<span class="flex-none text-[11.5px] text-ink-3">abandoned</span>` : ""}</span></td>
+            <td class="whitespace-nowrap"><span class="flex items-center gap-2">${heroIcon(p.hero_slug, p.hero)}<span class="hidden truncate sm:inline">${esc(p.hero || "")}</span></span></td>
+            <td>${inventory(p.items, narrow ? 22 : 26)}</td>
+            <td class="tnum text-right text-ink-2">${esc(p.level ?? "")}</td>
+            <td class="tnum text-right text-ink-2">${esc(p.kda || "")}</td>
+            <td class="tnum text-right text-ink-2">${esc(p.net_worth || "")}</td>
+            ${partyCol ? `<td class="text-ink-2">${p.party ? stack(p.party) : `<span class="text-ink-3">unknown</span>`}</td>` : ""}
+          </tr>`).join("")}</tbody>
+        </table>
+        </div>
+      </section>`;
+    }
+
+    function render(m) {
+      const chip = "border border-plate-rule px-1.5 py-0.5 text-[11.5px] font-semibold text-plate-ink-2";
+      const title = m.winner ? `${m.winner.replace(" Victory", "")} victory` : `Match ${m.match_id}`;
+      root.innerHTML = `
+        <section class="plate px-5 py-5 sm:px-7">
+          <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+            <h1 class="text-[23px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">${esc(title)}</h1>
+            <span class="tnum text-[13px] text-plate-ink-2">Match ${m.match_id}</span>
+            <span class="tnum text-[13px] text-plate-ink-2">${esc(m.duration || "")}</span>
+            <span class="tnum text-[13px] text-plate-ink-2">${esc(day(m.date))}</span>
+            <span class="ml-auto flex items-center gap-4 text-[12.5px]">
+              <a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="text-plate-ink-2 hover:text-plate-ink">OpenDota</a>
+              <a href="https://www.dotabuff.com/matches/${m.match_id}" target="_blank" rel="noopener" class="text-plate-ink-2 hover:text-plate-ink">Dotabuff</a>
+            </span>
+          </div>
+          <div class="mt-3.5 flex flex-wrap items-center gap-2">
+            <span class="${chip}">${esc([m.lobby, m.mode].filter(Boolean).join(" "))}</span>
+            ${m.region ? `<span class="${chip}">${esc(m.region)}</span>` : ""}
+            ${kindPill(m.kind)}
+          </div>
+          ${partyLine(m)}
+        </section>
+        ${why(m)}
+        ${TEAMS.map((t) => team(m, t)).join("")}`;
+    }
+
+    if (!id) {
+      root.innerHTML = `<p class="loading">No match picked. Open one from an <a href="/players">account's games</a>.</p>`;
+    } else {
+      setTitle(`Match ${id}`);
+      fetchJsonGz(`/report-data/matches/${id}.json.gz`).then(render, (err) => {
+        root.innerHTML = `<p class="loading">${esc(loadError(err, "match"))}</p>`;
+      });
+    }
+  </script>
+</Base>

@@ -1,0 +1,304 @@
+---
+// One page for every listed account (/player/?id=<account id>); the dossier is
+// fetched from /report-data/players/<id>.json.gz. A page per account would be
+// 33,000 near-identical files in the deployment.
+import Base from "../../layouts/Base.astro";
+---
+<Base title="Account" active="Players">
+  <div id="player">
+    <p class="loading">Loading account...</p>
+  </div>
+  <noscript><p class="loading">This page needs JavaScript to show the account.</p></noscript>
+
+  <script>
+    import {
+      esc, num, day, pct, fetchJsonGz, loadError, inventory, slot, heroIcon, tierPill,
+      evidenceLines, pagedTable, pager, pagerRefs, pageId, setTitle, FOCUS,
+    } from "../../client/report.js";
+
+    const builds = FOCUS === "builds";
+
+    const root = document.getElementById("player")!;
+    const id = pageId();
+    const MEDALS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"];
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    const figure = (value, label) =>
+      `<div><div class="tnum text-[22px] font-extrabold leading-none tracking-[-0.02em]">${value}</div><div class="mt-1 text-[12px] text-ink-3">${label}</div></div>`;
+
+    // Every short ranked game as one cell, wins marked: the result sheet.
+    function resultSheet(ev) {
+      const s = ev.short_ranked;
+      if (!s || !ev.role) return "";
+      const cell = 7, gap = 2, step = cell + gap;
+      const cols = Math.min(s.games, 120);
+      const rowsN = Math.ceil(s.games / cols);
+      const cellsOf = (from, to, cls) => {
+        let d = "";
+        for (let i = from; i < to; i++) d += `M${(i % cols) * step},${Math.floor(i / cols) * step}h${cell}v${cell}h-${cell}z`;
+        return d ? `<path d="${d}" class="${cls}"/>` : "";
+      };
+      const lost = s.games - s.wins;
+      return `<section class="mt-9 border-t-2 border-ink pt-3">
+        <h2 class="text-[13px] font-bold">Ranked games that ended inside twenty minutes</h2>
+        <p class="mt-1 max-w-[76ch] text-[13px] text-ink-2">One square per game, losses first. You'd expect about half of these to be wins.</p>
+        <svg viewBox="0 0 ${cols * step - gap} ${rowsN * step - gap}" class="mt-3 block w-full" style="max-width:${cols * step - gap}px" role="img" aria-label="${num(lost)} losses and ${num(s.wins)} wins in ${num(s.games)} short ranked games">
+          ${cellsOf(0, lost, "fill-short")}${cellsOf(lost, s.games, "fill-win")}
+        </svg>
+        <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-2">
+          <span class="flex items-center gap-1.5"><span class="chart-key bg-short"></span><b class="tnum">${num(lost)}</b> lost</span>
+          <span class="flex items-center gap-1.5"><span class="chart-key bg-win"></span><b class="tnum">${num(s.wins)}</b> won (${pct(s.wins, s.games)})</span>
+        </div>
+      </section>`;
+    }
+
+    function bars(rows, total, color) {
+      if (!rows.length) return `<p class="mt-3 text-[13px] text-ink-3">Nothing here.</p>`;
+      return `<div class="mt-3 space-y-2.5">${rows.map((r) => `<div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="flex min-w-0 items-center gap-1 text-[13px] text-ink-2">${r.left}</span>
+          <span class="tnum flex-none text-[12.5px] text-ink-2">${r.right}</span>
+        </div>
+        <div class="mt-1 h-[6px] bg-track"><div class="h-full" style="width:${total ? Math.max(0.5, (100 * r.value) / total) : 0}%;background:${color}"></div></div>
+      </div>`).join("")}</div>`;
+    }
+
+    function activity(rows) {
+      const by = new Map();
+      for (const m of rows) {
+        if (!m.date) continue;
+        const k = m.date.slice(0, 7);
+        const b = by.get(k) ?? { all: 0, bot: 0 };
+        b.all++;
+        if (m.bot) b.bot++;
+        by.set(k, b);
+      }
+      let keys = [...by.keys()].sort();
+      if (!keys.length) return "";
+      // fill silent months so gaps in activity stay visible
+      const filled = [];
+      let [y, mo] = keys[0].split("-").map(Number);
+      const [ly, lm] = keys[keys.length - 1].split("-").map(Number);
+      while (y < ly || (y === ly && mo <= lm)) {
+        filled.push(`${y}-${String(mo).padStart(2, "0")}`);
+        if (++mo > 12) { mo = 1; y++; }
+      }
+      keys = filled;
+      const max = Math.max(...keys.map((k) => by.get(k)?.all ?? 0), 1);
+      const label = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+      // about six month labels, each centred under its bar; the first and the
+      // last hug the edges so neither can stick out of the chart
+      const every = Math.max(1, Math.ceil(keys.length / 6));
+      const ticks = keys.map((k, i) => i).filter((i) => i % every === 0);
+      const tick = (i) => {
+        const mid = ((i + 0.5) / keys.length) * 100;
+        const place = mid < 8 ? "left:0" : mid > 92 ? "right:0" : `left:${mid.toFixed(2)}%;transform:translateX(-50%)`;
+        return `<span class="absolute top-0 whitespace-nowrap" style="${place}">${label(keys[i])}</span>`;
+      };
+      return `<section class="mt-9 border-t-2 border-ink pt-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 class="text-[13px] font-bold">Games per month</h2>
+          <div class="flex flex-wrap gap-x-5 text-[12px] text-ink-2">
+            <span class="flex items-center gap-1.5"><span class="chart-key bg-signal"></span>flagged</span>
+            <span class="flex items-center gap-1.5"><span class="chart-key bg-context-soft"></span>other games</span>
+            <span class="chart-axis">busiest month: ${num(max)}</span>
+          </div>
+        </div>
+        <div class="relative mt-3 flex h-32 items-end border-b border-ink-3" id="act">
+          ${keys.map((k) => {
+            const b = by.get(k) ?? { all: 0, bot: 0 };
+            const h = b.all ? Math.max(2, (100 * b.all) / max) : 0;
+            const bh = b.all ? (100 * b.bot) / b.all : 0;
+            return `<div class="flex h-full min-w-0 flex-1 items-end justify-center px-px" data-tip="${label(k)}|${b.all}|${b.bot}">
+              <div class="flex w-full max-w-[26px] flex-col justify-end" style="height:${h}%">
+                <div style="height:${bh}%;background:var(--color-signal)"></div>
+                <div class="flex-1" style="background:var(--color-context-soft)"></div>
+              </div></div>`;
+          }).join("")}
+        </div>
+        <div class="relative mt-1.5 h-4 chart-axis">${ticks.map(tick).join("")}</div>
+      </section>`;
+    }
+
+    function bindTips(host) {
+      if (!host) return;
+      const tip = document.createElement("div");
+      tip.className = "chart-tip";
+      tip.hidden = true;
+      host.appendChild(tip);
+      host.addEventListener("pointermove", (e) => {
+        const el = (e.target as HTMLElement).closest("[data-tip]") as HTMLElement | null;
+        if (!el) { tip.hidden = true; return; }
+        const [label, all, bot] = el.dataset.tip!.split("|");
+        tip.innerHTML = "";
+        const head = document.createElement("div");
+        head.textContent = label;
+        const body = document.createElement("div");
+        body.innerHTML = `<b>${Number(all).toLocaleString("en-US")}</b> games, <b>${Number(bot).toLocaleString("en-US")}</b> flagged`;
+        tip.append(head, body);
+        tip.hidden = false;
+        const box = host.getBoundingClientRect();
+        const x = Math.min(Math.max(0, e.clientX - box.left - tip.offsetWidth / 2), box.width - tip.offsetWidth);
+        tip.style.left = `${x}px`;
+        tip.style.bottom = "100%";
+      });
+      host.addEventListener("pointerleave", () => { tip.hidden = true; });
+    }
+
+    function render(p) {
+      const o = p.overview;
+      const s = p.stats;
+      const rank = (o.rank || "").trim();
+      const medal = MEDALS.findIndex((m) => rank.startsWith(m));
+      const bh = s.build_histogram;
+      const buildRows = bh.rows.map((r) => ({
+        left: inventory(r.items, 24), value: r.count, right: `${num(r.count)} (${pct(r.count, bh.total)})`,
+      }));
+      if (bh.others > 0) {
+        buildRows.push({ left: `${num(bh.unique - bh.rows.length)} other builds`, value: bh.others, right: `${num(bh.others)} (${pct(bh.others, bh.total)})` });
+      }
+      const regionTotal = o.regions.reduce((a, r) => a + r.matches, 0);
+      const regionRows = o.regions.map((r) => ({
+        left: esc(r.label), value: r.matches,
+        right: `${num(r.matches)} games${r.win_rate != null ? `, ${Math.round(r.win_rate)}% won` : ""}`,
+      }));
+      const modeTotal = o.modes.reduce((a, r) => a + r.matches, 0);
+      const modeRows = o.modes.map((r) => ({ left: esc(r.label), value: r.matches, right: `${num(r.matches)} (${pct(r.matches, modeTotal)})` }));
+      const record = o.wins != null && o.losses != null ? `${num(o.wins)} won, ${num(o.losses)} lost` : null;
+      // party sizes only exist for games OpenDota parsed; no column without any
+      const hasParty = p.rows.some((m) => m.party_size);
+
+      root.innerHTML = `
+        <section class="border-b-2 border-ink pb-6">
+          <div class="flex flex-wrap items-start gap-5">
+            <img src="/assets/avatars/${p.account_id}.jpg" alt="" width="72" height="72" class="flex-none bg-panel2 object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 class="text-[26px] font-extrabold leading-tight tracking-[-0.02em]">${esc(p.name)}</h1>
+                ${tierPill(p.tier)}
+              </div>
+              <div class="tnum mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-3">
+                <span>Account ${p.account_id}</span>
+                ${medal >= 0 ? `<span class="flex items-center gap-1"><img src="/assets/rank/rank_icon_${medal + 1}.png" width="18" height="18" alt="">${esc(rank)}</span>` : ""}
+                ${s.first_match ? `<span>${day(s.first_match)} to ${day(s.last_match)}</span>` : ""}
+              </div>
+              ${o.aliases.length ? `<div class="mt-1 text-[12.5px] text-ink-3">Also played as ${esc(o.aliases.join(", "))}</div>` : ""}
+              <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px]">
+                <a href="https://steamcommunity.com/profiles/[U:1:${p.account_id}]" target="_blank" rel="noopener">Steam</a>
+                <a href="https://www.dotabuff.com/players/${p.account_id}" target="_blank" rel="noopener">Dotabuff</a>
+                <a href="https://www.opendota.com/players/${p.account_id}" target="_blank" rel="noopener">OpenDota</a>
+              </div>
+            </div>
+          </div>
+          <div class="mt-6">
+            <h2 class="text-[13px] font-bold">What looks off about this account</h2>
+            <ul class="evidence mt-2 max-w-[80ch]">${evidenceLines(p.evidence)}</ul>
+          </div>
+          <div class="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
+            ${figure(num(s.bot_games), "flagged games")}
+            ${figure(`${num(s.bot_hours)}h`, "played in them")}
+            ${figure(num(s.matches), p.private ? (p.private_checked ? "games I could find (no public history)" : p.private_checked === null ? "games I could find so far" : "games I could find") : "games on record")}
+            ${figure(o.win_rate != null ? `${Math.round(o.win_rate)}%` : "unknown", record ? `lifetime win rate (${record})` : "lifetime win rate")}
+          </div>
+        </section>
+
+        ${resultSheet(p.evidence)}
+
+        <div class="mt-9 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section class="border-t-2 border-ink pt-3">
+            <h2 class="text-[13px] font-bold">${builds ? "Items it shared with its team" : "Final builds in flagged games"}${bh.total ? ` (${num(bh.unique)} different)` : ""}</h2>
+            <div class="max-h-[340px] overflow-auto pr-2">${bars(buildRows, bh.total, "var(--color-signal)")}</div>
+          </section>
+          <div class="space-y-7">
+            <section class="border-t-2 border-ink pt-3">
+              <h2 class="text-[13px] font-bold">Lifetime games by region</h2>
+              ${bars(regionRows, regionTotal, "var(--color-context)")}
+            </section>
+            <section class="border-t-2 border-ink pt-3">
+              <h2 class="text-[13px] font-bold">Lifetime games by mode</h2>
+              ${bars(modeRows, modeTotal, "var(--color-context)")}
+            </section>
+          </div>
+        </div>
+
+        ${activity(p.rows)}
+
+        <section class="mt-9 border-t-2 border-ink pt-3">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[13px] font-bold">Games on record (${num(p.rows.length)})</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="m-show" class="h-[30px] px-1 text-[12.5px]" aria-label="Which games to show">
+                <option value="all">All games</option>
+                <option value="bot">Flagged games</option>
+                ${builds ? "" : `<option value="short">Ranked, under 20 minutes</option>
+                <option value="m15">Ended between 15:00 and 15:59</option>`}
+              </select>
+              <input id="m-search" type="search" placeholder="Search a hero, mode or date" autocomplete="off" class="h-[30px] w-52 px-2 py-1 text-[12.5px]">
+              <select id="m-size" class="h-[30px] px-1 text-[12.5px]" aria-label="Rows per page">
+                <option value="25">25</option><option value="50">50</option><option value="100">100</option>
+              </select>
+            </div>
+          </div>
+          ${p.private ? `<p class="mb-3 text-[13px] text-ink-2">${p.private_checked
+            ? `This profile had no public match history when I last checked (${esc(p.private_checked)}).`
+            : p.private_checked === null ? "I haven't fetched this account's own match history yet."
+            : "I have no match history of its own for this profile."} These are the games I found through other players' matches.</p>` : ""}
+          <div class="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-2">
+            <span class="flex items-center gap-1.5"><span class="chart-key bg-signal"></span>${builds ? "flagged: most of its team finished on the same items" : "flagged"}</span>
+            ${builds ? "" : `<span class="flex items-center gap-1.5"><span class="chart-key bg-short"></span>ranked under 20 minutes, or ended at 15:00</span>`}
+          </div>
+          <div class="max-h-[640px] overflow-auto">
+          <table class="data w-full min-w-[900px] table-fixed">
+            <colgroup><col class="w-[136px]"><col class="w-[19%]"><col class="w-[8%]"><col class="w-[19%]">${hasParty ? `<col class="w-[10%]">` : ""}<col class="w-[9%]"><col class="w-[10%]"><col class="w-[22%]"></colgroup>
+            <thead><tr><th>Date</th><th>Hero</th><th>Result</th><th>Queue</th>${hasParty ? "<th>Party</th>" : ""}<th>Length</th><th>K/D/A</th><th>Final items</th></tr></thead>
+            <tbody id="m-body"></tbody>
+          </table>
+          </div>
+          ${pager("m")}
+        </section>`;
+
+      bindTips(document.getElementById("act"));
+      const table = pagedTable({
+        body: document.getElementById("m-body"),
+        ...pagerRefs("m"),
+        rows: p.rows.slice().reverse(),
+        noun: ["game", "games"],
+        emptyHtml: `<tr><td colspan="${hasParty ? 8 : 7}" class="text-ink-3">Nothing matches. Clear the search or switch back to all games.</td></tr>`,
+        searchOf: (m) => `${m.match_id} ${m.hero || ""} ${m.date || ""} ${m.lobby || ""} ${m.mode || ""} ${m.result || ""}`.toLowerCase(),
+        rowHtml: (m) => {
+          const date = esc(day(m.date));
+          const link = m.page
+            ? `<a href="/match/?id=${m.match_id}" class="tnum">${date}</a>`
+            : `<a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="tnum text-ink-3" title="Opens on OpenDota">${date}</a>`;
+          const mark = m.bot ? `<span class="chart-key bg-signal" title="Flagged"></span>` : !builds && (m.short || m.m15) ? `<span class="chart-key bg-short" title="${m.m15 ? "Ended between 15:00 and 15:59" : "Ranked, under 20 minutes"}"></span>` : `<span class="chart-key"></span>`;
+          return `<tr>
+            <td class="whitespace-nowrap"><span class="flex items-center gap-2">${mark}${link}</span></td>
+            <td class="whitespace-nowrap"><span class="flex items-center gap-2">${heroIcon(m.hero_slug, m.hero)}<span class="truncate">${esc(m.hero || "")}</span></span></td>
+            <td class="${m.result === "win" ? "win" : m.result === "loss" ? "loss" : ""}">${m.result === "win" ? "Won" : m.result === "loss" ? "Lost" : ""}</td>
+            <td class="truncate text-ink-2">${esc([m.lobby, m.mode].filter(Boolean).join(" "))}</td>
+            ${hasParty ? `<td class="text-ink-2">${m.party_size ? (m.party_size === 1 ? "solo" : `party of ${m.party_size}`) : ""}</td>` : ""}
+            <td class="tnum text-ink-2">${esc(m.duration || "")}</td>
+            <td class="tnum text-ink-2">${esc(m.kda || "")}</td>
+            <td><span class="flex gap-[3px]">${(m.items || []).map((i) => slot(i, 24)).join("")}</span></td>
+          </tr>`;
+        },
+      });
+      const FILTERS = { all: null, bot: (m) => m.bot, short: (m) => m.short, m15: (m) => m.m15 };
+      document.getElementById("m-show")!.addEventListener("change", (e) => {
+        table.setFilter(FILTERS[(e.target as HTMLSelectElement).value]);
+      });
+    }
+
+    if (!id) {
+      root.innerHTML = `<p class="loading">No account picked. <a href="/players">Browse the accounts</a> and open one from there.</p>`;
+    } else {
+      setTitle(`Account ${id}`);
+      fetchJsonGz(`/report-data/players/${id}.json.gz`).then((p) => {
+        setTitle(p.name || `Account ${id}`);
+        render(p);
+      }, (err) => {
+        root.innerHTML = `<p class="loading">${esc(loadError(err, "account"))}</p>`;
+      });
+    }
+  </script>
+</Base>

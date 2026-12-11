@@ -1,379 +1,457 @@
 ---
 import Base from "../layouts/Base.astro";
 import BarList from "../components/BarList.astro";
-import PlayerTag from "../components/PlayerTag.astro";
 import ItemIcon from "../components/ItemIcon.astro";
-import DateRange from "../components/DateRange.astro";
-import { readFileSync } from "node:fs";
-import campaignsData from "../data/campaigns.json";
+import WeeklyChart from "../components/WeeklyChart.astro";
+import s from "../data/summary.json";
 
-const network = JSON.parse(readFileSync("src/data/network.json", "utf8"));
-const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
-const agg = network.aggregate;
-const t = network.totals;
-
-const bh = agg.build_histogram ?? { rows: [], others: 0, unique: 0, total: 1 };
-const tl = agg.timeline ?? [];
-const tlMax = Math.max(...tl.map((w) => w.lobbies), 1);
-
-// the Monster Hunter window, marked across the weekly chart (percent widths:
-// the chart is fluid so it never overflows on narrow screens)
-const evIdx = tl.map((w, i) => (w.event ? i : -1)).filter((i) => i >= 0);
-const evBand = evIdx.length
-  ? {
-      left: (evIdx[0] / Math.max(tl.length, 1)) * 100,
-      width: ((evIdx[evIdx.length - 1] - evIdx[0] + 1) / Math.max(tl.length, 1)) * 100,
-    }
-  : null;
-
-const campaigns = campaignsData.campaigns as any[];
-const toc = campaigns.slice().reverse();
-const totalHours = campaigns.reduce((a: number, c: any) => a + (c.hours || 0), 0);
-const fmtHours = (h: number) => (h >= 10000 ? `${Math.round(h / 1000)}k` : h.toLocaleString("en-US"));
+const t = s.totals;
+const th = s.thresholds;
+// "builds" while the site is narrowed to teams that all finished on the same
+// items; everything else that was flagged is set aside (site.config.json)
+const focus = (s as any).focus as string | null;
+const builds = focus === "builds";
+// the control sample is optional: null until `scraper.py control` has run
+const control = (s as any).control;
+const n = (v: number) => (v ?? 0).toLocaleString("en-US");
+// the weekly chart starts here: the handful of flagged games before it are
+// years apart and would stretch the chart for nothing
+const CHART_FROM = "2024-12-01";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthOf = (d?: string) => (d ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "—");
-const span = campaigns.length
-  ? `${monthOf(campaigns[0].first_day)} – ${monthOf(campaigns[campaigns.length - 1].last_day)}`
-  : "";
-// ISO week -> the Monday it starts on, for axis ticks
-const isoWeekMonday = (wk: string) => {
-  const [y, w] = wk.split("-W").map(Number);
-  const d = new Date(Date.UTC(y, 0, 4));
-  const day = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() - day + 1 + (w - 1) * 7);
-  return d;
+const monthOf = (d?: string | null) => (d ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "");
+const longDay = (d?: string | null) => (d ? `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "");
+const pctStr = (part: number, whole: number) => {
+  if (!whole) return "0%";
+  const p = (100 * part) / whole;
+  return p >= 1 || p === 0 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`;
 };
-const weekLabel = (wk: string) => {
-  const d = isoWeekMonday(wk);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-};
-const tickIdx = tl.length
-  ? [...new Set([0, Math.round(tl.length * 0.25), Math.round(tl.length * 0.5), Math.round(tl.length * 0.75), tl.length - 1])]
+
+// ---- the two pieces of evidence the page opens with ----
+const lobby = (s as any).boots_lobby;
+const boots = (s as any).boots;
+const teams = lobby
+  ? [
+      { name: "Radiant", key: "radiant", won: lobby.radiant_win === true },
+      { name: "Dire", key: "dire", won: lobby.radiant_win === false },
+    ].map((team) => ({ ...team, rows: lobby.roster.filter((p: any) => p.faction === team.key) }))
   : [];
 
-const pctStr = (p: number) => (p >= 1 ? `${Math.round(p)}%` : p > 0 ? `${p.toFixed(1)}%` : "0%");
-const pctRows = (rows: { label?: string; value: number; icons?: string[]; icon_titles?: string[] }[], total: number) =>
-  rows.map((r) => ({ ...r, right: `${r.value.toLocaleString("en-US")} (${total ? pctStr(100 * r.value / total) : "—"})` }));
-const modeRows = pctRows((agg.modes ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "var(--color-signal)" })), t.bot_lobbies);
-const regionRows = pctRows((agg.regions ?? []).map((r: any) => ({ label: r.label, value: r.games, color: "var(--color-signal)" })), t.bot_lobbies);
-const MEDAL_ICON: Record<string, string> = {
-  Uncalibrated: "/assets/rank/rank_icon_0.png",
-  Herald: "/assets/rank/rank_icon_1.png", Guardian: "/assets/rank/rank_icon_2.png",
-  Crusader: "/assets/rank/rank_icon_3.png", Archon: "/assets/rank/rank_icon_4.png",
-  Legend: "/assets/rank/rank_icon_5.png", Ancient: "/assets/rank/rank_icon_6.png",
-  Divine: "/assets/rank/rank_icon_7.png", Immortal: "/assets/rank/rank_icon_8.png",
-};
-const rankSrc = agg.ranks ?? [];
-const rankTotal = rankSrc.reduce((a: number, r: any) => a + r.accounts, 0);
-const rankRows = pctRows(rankSrc.map((r: any) => ({
-  label: MEDAL_ICON[r.label] ? "" : r.label,
-  value: r.accounts,
-  icons: MEDAL_ICON[r.label] ? [MEDAL_ICON[r.label]] : [],
-  icon_titles: MEDAL_ICON[r.label] ? [r.label] : [],
-  color: "var(--color-signal)",
-})), rankTotal);
+const ex = s.short_ranked.example;
+// result sheet: one cell per game, losses first
+const CELL = 7, GAP = 2, STEP = CELL + GAP, COLS = 60;
+const sheet = ex
+  ? (() => {
+      const path = (from: number, to: number) => {
+        let d = "";
+        for (let i = from; i < to; i++) d += `M${(i % COLS) * STEP},${Math.floor(i / COLS) * STEP}h${CELL}v${CELL}h-${CELL}z`;
+        return d;
+      };
+      const lost = ex.games - ex.wins;
+      return {
+        w: COLS * STEP - GAP,
+        h: Math.ceil(ex.games / COLS) * STEP - GAP,
+        lost: path(0, lost),
+        won: path(lost, ex.games),
+        lostN: lost,
+      };
+    })()
+  : null;
 
-const heroBuilds = (bh.rows as any[]).slice(0, 6);
-const topAccounts = network.players.slice(0, 12);
+const pctRows = (rows: { label: string; value: number; icons?: string[]; icon_titles?: string[] }[], total: number) =>
+  rows.map((r) => ({ ...r, color: "var(--color-signal)", right: `${n(r.value)} (${pctStr(r.value, total)})` }));
+const modeRows = pctRows(s.modes.map((r: any) => ({ label: r.label, value: r.games })), t.bot_lobbies);
+// the six busiest regions; the long tail of 0.x% rows becomes one line
+const REGIONS_SHOWN = 6;
+const regionsSorted = s.regions.slice().sort((a: any, b: any) => b.games - a.games);
+const regionRest = regionsSorted.slice(REGIONS_SHOWN);
+const regionRows = pctRows(
+  [
+    ...regionsSorted.slice(0, REGIONS_SHOWN).map((r: any) => ({ label: r.label, value: r.games })),
+    ...(regionRest.length
+      ? [{ label: `${regionRest.length} other regions`, value: regionRest.reduce((a: number, r: any) => a + r.games, 0) }]
+      : []),
+  ],
+  t.bot_lobbies,
+);
+const MEDALS = ["Uncalibrated", "Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"];
+const rankTotal = s.ranks.reduce((a: number, r: any) => a + r.accounts, 0);
+const rankRows = pctRows(
+  s.ranks.map((r: any) => {
+    const i = MEDALS.indexOf(r.label);
+    return { label: r.label, value: r.accounts, icons: i >= 0 ? [`/assets/rank/rank_icon_${i}.png`] : [], icon_titles: [r.label] };
+  }),
+  rankTotal,
+);
 ---
 <Base title="Overview" active="Overview">
-  <!-- ================= hero: summary and build sample ================= -->
-  <section class="plate px-5 py-6 sm:px-8 sm:py-8">
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)] lg:gap-12">
-      <div>
-        <p class="text-[11.5px] font-semibold text-plate-ink-2" data-anim="rise" style="--delay:0ms">
-          Report · Dota 2 · <span class="tnum">{span}</span>
+  <!-- ================= the plainest evidence first ================= -->
+  <section class="plate px-5 py-7 sm:px-8 sm:py-9">
+    <div class="grid items-center gap-9 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-12">
+      <div data-anim="rise">
+        <p class="text-[12.5px] font-semibold text-plate-ink-2">
+          Dota 2 matchmaking, {monthOf(s.first_day)} to {monthOf(s.last_day)}
         </p>
-        <h1 class="mt-3 max-w-[560px] text-[31px] font-extrabold leading-[1.04] tracking-[-0.022em] text-plate-ink sm:text-[37px]" data-anim="rise" style="--delay:70ms">
-          Accounts farming Dota game-hours in arranged lobbies
+        <h1 class="mt-3 max-w-[18ch] text-[30px] font-extrabold leading-[1.06] tracking-[-0.022em] text-plate-ink sm:text-[40px]">
+          {boots?.games > 0
+            ? <>In {n(boots.games)} games, all ten players finished with nothing but boots.</>
+            : <>A lot of Dota 2 games look like bots playing each other.</>}
         </h1>
-        <p class="lede mt-4 max-w-[540px] text-plate-ink-2" data-anim="rise" style="--delay:150ms">
-          Games where both teams queued as full parties and finished with minimal item builds:
-          repeated boots, early-game items, or empty inventories. The report maps the accounts,
-          parties and campaigns involved.
+        {boots?.games > 0 ? (
+          <p class="lede mt-5 max-w-[52ch] text-plate-ink-2">
+            Mostly Power Treads, up to six pairs each, sometimes with one pair of Arcane Boots or a
+            half-built pair in the mix.
+            {boots.six_treads > 0 && (
+              <> In <a href={`/match/?id=${boots.six_treads_match}`} class="text-plate-ink">{n(boots.six_treads)} of them</a> every
+              single player had six Power Treads.</>
+            )}
+            {" "}That's {n(boots.pairs)} pairs of boots between {longDay(boots.first_day)} and {longDay(boots.last_day)}.
+          </p>
+        ) : null}
+        <p class:list={["max-w-[58ch] text-plate-ink-2", boots?.games > 0 ? "mt-3 text-[14px] leading-relaxed" : "lede mt-5"]}>
+          I noticed one account that built nothing but Power Treads, checked its games, and everyone
+          else in the lobby was doing it too. That turned into this: {builds
+            ? <>{n(t.bot_lobbies)} games where most of a team finished on the same items, and {n(t.listed_players)} accounts that did it.</>
+            : <>{n(t.bot_lobbies)} games that look scripted to me, and {n(t.listed_players)} accounts that keep showing up in them.</>}
+          I'm not an expert and none of this is proof of anything. It's the data, laid out so people
+          who know more than me can dig in.
         </p>
-        <div class="mt-7 grid max-w-[560px] grid-cols-2 gap-6 sm:grid-cols-4" data-anim="rise" style="--delay:240ms">
-          <div>
-            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.involved_players.toLocaleString("en-US")}</div>
-            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts</div>
-          </div>
-          <div>
-            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{t.bot_lobbies.toLocaleString("en-US")}</div>
-            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">bot games</div>
-          </div>
-          <div>
-            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{fmtHours(totalHours)}</div>
-            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">player-hours</div>
-          </div>
-          <div>
-            <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{campaigns.length}</div>
-            <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">campaigns</div>
-          </div>
-        </div>
+        <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-semibold">
+          <a href="#method" class="text-plate-ink decoration-plate-ink-2">How I flagged games</a>
+          <a href="/players" class="text-plate-ink decoration-plate-ink-2">Browse the accounts</a>
+        </p>
       </div>
 
-      <div class="lg:border-l lg:border-plate-rule lg:pl-10">
-        <div class="flex items-baseline justify-between gap-3">
-          <p class="text-[11.5px] font-semibold text-plate-ink-2">Most common final builds</p>
-          <a href="#builds" class="text-[11.5px] font-semibold text-plate-ink-2 no-underline hover:text-plate-ink">all {bh.unique} ↓</a>
-        </div>
-        <div class="mt-3" data-anim="bars">
-          {heroBuilds.map((r, i) => {
-            const pct = 100 * r.count / (bh.total || 1);
-            const slots = [...(r.items ?? []), ...Array(Math.max(0, 6 - (r.items ?? []).length)).fill("")];
-            return (
-              <div class="flex items-center gap-3 border-b border-plate/0 py-[6px]">
-                <span class="flex flex-none gap-[2px]">
-                  {slots.map((sl) => <ItemIcon slug={sl || undefined} empty={!sl} onPlate size={22} />)}
-                </span>
-                <span class="tnum w-[76px] flex-none text-[13px] font-extrabold text-plate-ink">{r.count.toLocaleString("en-US")}</span>
-                <span class="h-[6px] min-w-0 flex-1 bg-white/10">
-                  <span class="an-bar block h-full bg-signal" style={`width:${pct.toFixed(2)}%;--delay:${i * 70}ms`} />
-                </span>
-                <span class="tnum w-[46px] flex-none text-right text-[11.5px] text-plate-ink-2">{pct >= 1 ? Math.round(pct) : pct.toFixed(1)}%</span>
+      {lobby && (
+        <figure class="lg:border-l lg:border-plate-rule lg:pl-10">
+          <div class="space-y-5">
+            {teams.map((team) => (
+              <div>
+                <div class="flex max-w-[330px] items-baseline justify-between text-[12.5px] font-semibold text-plate-ink-2">
+                  <span class="text-plate-ink">{team.name}</span>
+                  {team.won && <span>won</span>}
+                </div>
+                <div class="mt-2 space-y-[5px]">
+                  {team.rows.map((p: any) => (
+                    <div class="flex items-center gap-3">
+                      <img src={`/assets/heroes/${p.hero_slug}.jpg`} width="46" height="26" alt={p.hero} title={p.hero} class="flex-none" />
+                      <span class="flex gap-[4px]">
+                        {Array.from({ length: 6 }, (_, i) => p.items[i]).map((slug) => (
+                          <ItemIcon slug={slug} empty={!slug} onPlate size={38} />
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            );
-          })}
-        </div>
-        <p class="mt-3 text-[11.5px] leading-relaxed text-plate-ink-2">
-          Share of final builds recorded on the bot side of classified games.
-        </p>
-      </div>
+            ))}
+          </div>
+          <figcaption class="mt-4 text-[12.5px] leading-relaxed text-plate-ink-2">
+            One of them: what everyone had at the end of <a href={`/match/?id=${lobby.match_id}`} class="text-plate-ink">match {lobby.match_id}</a> on
+            {" "}{longDay(lobby.date)}. {lobby.duration} of {lobby.lobby === "Ranked" ? "ranked" : "unranked"} {lobby.mode}.
+          </figcaption>
+        </figure>
+      )}
     </div>
   </section>
 
-  <!-- ================= the method, in three steps ================= -->
-  <section class="mt-10">
-    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">How games are classified</h2>
-    <div class="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
-      <div class="border-t-2 border-ink pt-3">
-        <div class="tnum text-[12px] font-bold text-ink-3">1</div>
-        <h3 class="mt-1 text-[15px] font-bold">Two five-stacks, one lobby</h3>
-        <p class="prose mt-2 text-[15px]">
-          The network queues two of its own five-player parties at once so the matchmaker
-          pairs them. When such a lobby contains an account already linked to the network,
-          all ten players are counted. The newer scripts buy ordinary items, so the lobby
-          is the evidence, not the shop.
+  <!-- ================= the newer pattern ================= -->
+  {ex && sheet && (
+    <section class="mt-10 grid items-start gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div>
+        <h2 class="text-[22px] font-extrabold leading-tight tracking-[-0.018em]">
+          Newer accounts buy normal items, but their results are weird.
+        </h2>
+        <p class="prose mt-3 max-w-[58ch]">
+          {n(s.short_ranked.accounts)} accounts lose almost every ranked game of theirs that ends inside
+          twenty minutes. That's {n(s.short_ranked.games)} games between them with only {pctStr(s.short_ranked.wins, s.short_ranked.games)} won.
+          Normally you'd rarely see a ranked game that short, and you'd win about half.
         </p>
+        {s.fifteen.accounts > 0 && (
+          <p class="prose mt-3 max-w-[58ch]">
+            There's also a bunch that seem to run on a timer. {n(s.fifteen.accounts)} accounts had {n(s.fifteen.games)} of
+            their {n(s.fifteen.of)} five-stack games end between 15:00 and 15:59, mostly unranked, winning
+            about as often as losing. For most accounts that's under 2% of games.
+          </p>
+        )}
       </div>
-      <div class="border-t-2 border-ink pt-3">
-        <div class="tnum text-[12px] font-bold text-ink-3">2</div>
-        <h3 class="mt-1 text-[15px] font-bold">Builds mark the older scripts</h3>
-        <p class="prose mt-2 text-[15px]">
-          Repeated boots, only early-game items, several copies of one item, or empty
-          inventories still identify earlier script generations. A build flags a side;
-          the lobby remains the unit of classification. Where the replay has expired,
-          party sizes are unknown and the build evidence stands alone.
-        </p>
+      <figure>
+        <svg viewBox={`0 0 ${sheet.w} ${sheet.h}`} class="block w-full" role="img"
+          aria-label={`${n(sheet.lostN)} losses and ${n(ex.wins)} wins in ${n(ex.games)} games`}>
+          <path d={sheet.lost} class="fill-short" />
+          <path d={sheet.won} class="fill-win" />
+        </svg>
+        <figcaption class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-ink-2">
+          <span>
+            Every short ranked game <a href={`/player/?id=${ex.account_id}`}>one account</a> has played. Each square is a game.
+          </span>
+          <span class="flex items-center gap-1.5"><span class="chart-key bg-short"></span><b class="tnum">{n(sheet.lostN)}</b> lost</span>
+          <span class="flex items-center gap-1.5"><span class="chart-key bg-win"></span><b class="tnum">{n(ex.wins)}</b> won</span>
+        </figcaption>
+      </figure>
+    </section>
+  )}
+
+  <!-- ================= method ================= -->
+  <section id="method" class="mt-12 scroll-mt-16">
+    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">How a game ends up here</h2>
+    {builds ? (
+    <div>
+      <p class="prose mt-3 max-w-[74ch] text-[15px]">
+        One thing only: at least {th.uniform_min_players} players on a team finished with the same
+        items, or very nearly. I compare every pair of them, and on average they have to share
+        {" "}{th.uniform_min_similarity_pct}% or more of what they're holding. Five people on five
+        different heroes don't end up there by accident. People who abandoned don't count, since
+        the game sells their items, and neither does anyone holding fewer than two items.
+      </p>
+      <div class="mt-6 grid gap-x-8 gap-y-7 md:grid-cols-2">
+        <div class="border-t-2 border-signal pt-3">
+          <h3 class="text-[15px] font-bold">Nothing but boots</h3>
+          <p class="tnum mt-0.5 text-[12.5px] text-ink-3">{n(t.lobbies_boots)} games</p>
+          <p class="prose mt-2 text-[15px]">
+            The matching items are all boots: Power Treads, sometimes Arcane Boots, and the bits
+            Power Treads are made of.
+          </p>
+        </div>
+        <div class="border-t-2 border-short pt-3">
+          <h3 class="text-[15px] font-bold">Matching items</h3>
+          <p class="tnum mt-0.5 text-[12.5px] text-ink-3">{n(t.lobbies_kit)} games</p>
+          <p class="prose mt-2 text-[15px]">
+            Anything else they all share: four Bracers each, a Drum and a Blink Dagger each, six
+            Helms of Iron Will each. The <a href="#builds">builds list</a> further down has all of them.
+          </p>
+        </div>
       </div>
-      <div class="border-t-2 border-ink pt-3">
-        <div class="tnum text-[12px] font-bold text-ink-3">3</div>
-        <h3 class="mt-1 text-[15px] font-bold">Accounts and campaigns</h3>
+      <div class="mt-9 max-w-[74ch]">
+        <h3 class="text-[15px] font-bold">Who gets named</h3>
         <p class="prose mt-2 text-[15px]">
-          {t.involved_players.toLocaleString("en-US")} accounts appear across {campaigns.length} campaigns between
-          {span}, and {t.recurring_stacks} stacks appear in more than one game.
+          Only accounts whose own items were part of the match. {n(t.confirmed_players)} did it in
+          {" "}{th.tier_confirmed_games}+ games and {n(t.probable_players)} once or twice. Another
+          {" "}{n(t.unverified_players)} were on a team like that with different items of their own,
+          so they're counted but not named.
         </p>
       </div>
     </div>
+    ) : (
+    <div>
+    <div class="mt-5 grid gap-x-8 gap-y-7 md:grid-cols-3">
+      <div class="border-t-2 border-signal pt-3">
+        <h3 class="text-[15px] font-bold">Bot-like builds</h3>
+        <p class="tnum mt-0.5 text-[12.5px] text-ink-3">{n(t.lobbies_scripted)} games</p>
+        <p class="prose mt-2 text-[15px]">
+          Several players on one team finish with items nobody would actually buy: stacks of boots,
+          the same item over and over, the exact same early-game kit, or nothing at all. People who
+          abandoned don't count, since the game sells their items.
+        </p>
+      </div>
+      <div class="border-t-2 border-short pt-3">
+        <h3 class="text-[15px] font-bold">Suspiciously short games</h3>
+        <p class="tnum mt-0.5 text-[12.5px] text-ink-3">{n(t.lobbies_short)} games</p>
+        <p class="prose mt-2 text-[15px]">
+          Either a ranked game that's over inside twenty minutes, where at least {th.throw_side_min} of
+          the losers have {th.throw_min_games}+ games like that and won {th.throw_max_win_pct}% or less
+          of them. Or a game that ends right after 15:00, where at least {th.throw_side_min} players on
+          a team end {th.timed_min_share_pct}%+ of their five-stack games that way.
+        </p>
+      </div>
+      <div class="border-t-2 border-linked pt-3">
+        <h3 class="text-[15px] font-bold">Same accounts again</h3>
+        <p class="tnum mt-0.5 text-[12.5px] text-ink-3">{n(t.lobbies_linked)} games</p>
+        <p class="prose mt-2 text-[15px]">
+          Nothing odd in the game itself, but it's full of accounts that were flagged in other
+          games, usually two full five-stacks. This is the weakest signal, so it's marked wherever
+          it shows up.
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-9 max-w-[74ch]">
+      <h3 class="text-[15px] font-bold">Who gets named</h3>
+      <p class="prose mt-2 text-[15px]">
+        I only name an account if something about its own games looks off. {n(t.confirmed_players)} have
+        strong signs: bot-like builds in {th.tier_confirmed_games}+ games, losing nearly every short
+        ranked game, or the 15-minute habit. {n(t.probable_players)} have some signs: a bot-like build
+        once or twice, or {th.tier_probable_lobbies}+ flagged games. Another {n(t.unverified_players)} were
+        just in the same games and nothing else stands out, so they're counted but not named, and
+        they can't get other games flagged.
+      </p>
+    </div>
+    </div>
+    )}
+  </section>
+
+  <!-- ================= weekly timeline ================= -->
+  <section class="mt-12">
+    <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Flagged games per week</h2>
+    <p class="mt-1 max-w-[74ch] text-[13.5px] text-ink-2">
+      Each row has its own scale (the busiest week is on the right). Any week with games gets at
+      least a sliver, so quiet stretches still show up.
+    </p>
+    <WeeklyChart weeks={s.timeline} focus={focus} from={CHART_FROM} />
   </section>
 
   <!-- ================= build catalogue ================= -->
-  <section id="builds" class="mt-10">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Build catalogue</h2>
-      <p class="text-[12.5px] text-ink-3">
-        {bh.unique.toLocaleString("en-US")} distinct final builds · {bh.total.toLocaleString("en-US")} recorded bot-side appearances
-      </p>
+  <section id="builds" class="mt-12 scroll-mt-16">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">{builds ? "The items they all finished with" : "What flagged players ended the game with"}</h2>
+      <p class="tnum text-[12.5px] text-ink-3">{n(t.builds_unique)} different builds, seen {n(t.builds_total)} times</p>
     </div>
     <div class="mt-4 flex flex-wrap items-center gap-2">
-      <input id="build-search" type="search" placeholder="filter by item…" autocomplete="off"
-        class="h-[30px] w-56 px-2 py-1 text-[12.5px]" />
-      <select id="build-size" class="h-[30px] px-1 text-[12.5px]">
+      <input id="b-search" type="search" placeholder="Search an item, or type empty" autocomplete="off" class="h-[30px] w-60 px-2 py-1 text-[12.5px]" />
+      <select id="b-size" class="h-[30px] px-1 text-[12.5px]" aria-label="Rows per page">
         <option value="10">10</option><option value="25">25</option><option value="50">50</option>
       </select>
-      <span class="tnum ml-auto text-[11.5px] text-ink-3" id="build-count"></span>
     </div>
-    <div id="build-rows" class="mt-4"></div>
-    <div class="mt-4 flex items-center justify-between text-[11.5px] text-ink-3">
-      <span></span>
+    <div id="b-body" class="mt-3" data-total={t.builds_total}>
+      <p class="loading">Loading builds...</p>
+    </div>
+    <div class="mt-3 flex items-center justify-between text-[12px] text-ink-3">
+      <span id="b-count" class="tnum"></span>
       <div class="flex items-center gap-2">
-        <button id="build-prev" class="btn btn-ghost" disabled>‹ prev</button>
-        <span id="build-page" class="tnum"></span>
-        <button id="build-next" class="btn btn-ghost" disabled>next ›</button>
+        <button id="b-prev" class="btn btn-ghost" disabled>Previous</button>
+        <span id="b-page" class="tnum"></span>
+        <button id="b-next" class="btn btn-ghost" disabled>Next</button>
       </div>
-    </div>
-  </section>
-
-  <script is:inline src="/paged-table.js"></script>
-  <script define:vars={{ builds: bh.rows, total: bh.total }}>
-    const T = window.__pagedTables;
-    const e = T.esc;
-    const slot = (sl) =>
-      sl
-        ? `<span class="slot" style="width:26px;height:19px"><img src="/assets/items/${e(sl)}.jpg" loading="lazy" alt="" title="${e(sl)}" onerror="this.style.display='none'"></span>`
-        : `<span class="slot slot--empty" style="width:26px;height:19px"></span>`;
-    function rowHtml(r) {
-      // always show six inventory slots so counts and bars line up across rows
-      const cells = [...(r.items || []), ...Array(Math.max(0, 6 - (r.items || []).length)).fill("")];
-      const icons = cells.map(slot).join("");
-      const single = r.count === 1 && r.single_match;
-      const href = single
-        ? (r.single_scraped ? `/matches/${r.single_match}` : `https://www.opendota.com/matches/${r.single_match}`)
-        : `/build/${r.id}`;
-      const title = single
-        ? (r.single_scraped ? "single appearance — open match" : "single appearance — opens opendota")
-        : `seen ${r.count} times in bot games`;
-      const pct = (100 * r.count) / (total || 1);
-      const pctLabel = pct >= 1 ? Math.round(pct) : pct.toFixed(2);
-      return `<a href="${href}" class="group flex items-center gap-2 border-b border-rule py-[7px] no-underline transition-colors hover:bg-hover-row sm:gap-4" title="${e(title)}">
-        <span class="flex w-[171px] flex-none gap-[3px]">${icons}</span>
-        <span class="tnum w-[96px] flex-none text-[13px] font-bold text-ink transition-colors group-hover:text-signal-ink">${r.count.toLocaleString("en-US")}</span>
-        <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="an-bar" style="display:block;height:100%;background:var(--color-signal);width:${pct.toFixed(2)}%"></span></span>
-        <span class="tnum w-[56px] flex-none text-right text-[11.5px] text-ink-3">${pctLabel}%</span>
-      </a>`;
-    }
-    T.init({
-      tbody: document.getElementById("build-rows"),
-      search: document.getElementById("build-search"),
-      size: document.getElementById("build-size"),
-      count: document.getElementById("build-count"),
-      prev: document.getElementById("build-prev"),
-      next: document.getElementById("build-next"),
-      page: document.getElementById("build-page"),
-      rows: builds,
-      rowHtml,
-      emptyHtml: `<p class="text-[12px] text-ink-3">no builds match</p>`,
-      searchOf: (r) => ((r.items.length === 0 ? "empty build" : r.names.join(" ")) + " " + r.items.join(" ")).toLowerCase(),
-    });
-  </script>
-
-  <!-- ================= weekly timeline ================= -->
-  <section class="mt-10">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Bot games by week</h2>
-      <p class="text-[12.5px] text-ink-3">
-        every bot lobby · peak <span class="tnum font-semibold text-ink-2">{tlMax.toLocaleString("en-US")}</span> in a week
-      </p>
-    </div>
-    <div class="relative mt-5 h-28" style="margin-top:2rem">
-      {evBand && (
-        <div class="absolute inset-y-0" style={`left:${evBand.left}%;width:${evBand.width}%`}>
-          <div class="h-full border-x border-dashed border-event/50 bg-event/[0.06]"></div>
-          <span class="absolute top-0 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap bg-paper px-1.5 text-[10.5px] font-semibold text-event sm:block" style="top:auto;bottom:100%;translate:-50% 0;margin-bottom:6px">
-            Monster Hunter event
-          </span>
-        </div>
-      )}
-      <div class="relative flex h-full items-end gap-px" data-anim="barsy">
-        {tl.map((w, i) => {
-          const h = w.lobbies ? Math.min(100, Math.max(3, Math.round(100 * Math.sqrt(w.lobbies / tlMax)))) : 2;
-          const tipPos = i === 0 ? "left-0" : i >= tl.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2";
-          return (
-            <div class="group relative h-full min-w-[2px] flex-1 max-w-[16px]">
-              <div class="an-bar absolute bottom-0 w-full"
-                style={`height:${h}%;background:${w.lobbies ? "var(--color-signal)" : "var(--color-bar-empty)"};--delay:${Math.min(i * 5, 500)}ms`}></div>
-              <div class={`pointer-events-none absolute bottom-full z-10 mb-1 hidden border border-ink bg-sheet px-2 py-1 text-[10.5px] whitespace-nowrap shadow-sm group-hover:block ${tipPos}`}>
-                <span class="tnum font-bold">{w.week.slice(0, 10)}</span>
-                <span class="text-ink-3"> · {w.lobbies} games</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-    <div class="relative mt-1.5 h-4 text-[10.5px] text-ink-3">
-      {tickIdx.map((i, k) => (
-        <span
-          class="tnum absolute whitespace-nowrap"
-          style={`left:${(i / Math.max(1, tl.length - 1)) * 100}%;${k === 0 ? "" : k === tickIdx.length - 1 ? "transform:translateX(-100%);" : "transform:translateX(-50%);"}`}
-        >{weekLabel(tl[i].week)}</span>
-      ))}
-    </div>
-    <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-ink-3">
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-signal"></span> bot games</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 bg-event/[0.06] ring-1 ring-dashed ring-event/50"></span> Monster Hunter event</span>
     </div>
   </section>
 
   <!-- ================= breakouts ================= -->
-  <section class="mt-10 grid gap-6 md:grid-cols-3">
+  <section class="mt-12 grid gap-8 md:grid-cols-3">
     <div class="border-t-2 border-ink pt-3">
-      <h2 class="text-[13px] font-bold">Bot games by mode</h2>
+      <h2 class="text-[13px] font-bold">Flagged games by mode</h2>
       <div class="mt-3"><BarList rows={modeRows} max={t.bot_lobbies} /></div>
     </div>
     <div class="border-t-2 border-ink pt-3">
-      <h2 class="text-[13px] font-bold">Bot games by region</h2>
+      <h2 class="text-[13px] font-bold">Flagged games by region</h2>
       <div class="mt-3"><BarList rows={regionRows} max={t.bot_lobbies} /></div>
     </div>
     <div class="border-t-2 border-ink pt-3">
-      <h2 class="text-[13px] font-bold">Account ranks</h2>
+      <h2 class="text-[13px] font-bold">Ranks of the accounts</h2>
       <div class="mt-3"><BarList rows={rankRows} max={rankTotal} /></div>
-      <p class="mt-2 text-[11px] text-ink-3">Public profiles only — private profiles hide rank.</p>
+      <p class="mt-3 text-[12px] text-ink-3">
+        Public profiles only. {n(t.private_profiles)} of the accounts had theirs hidden when I last checked{(t as any).history_unchecked > 0 && <>, and I haven't fetched {n((t as any).history_unchecked)} yet</>}.
+      </p>
     </div>
-  </section>
-
-  <!-- ================= campaigns ================= -->
-  <section class="mt-10">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Campaigns</h2>
-      <a href="/campaigns" class="text-[12.5px] font-semibold no-underline hover:underline">Full breakdown →</a>
-    </div>
-    <div class="mt-4 hidden grid-cols-[36px_minmax(0,1fr)_190px_110px_100px_90px] items-baseline gap-x-4 border-b-2 border-ink pb-1.5 text-[11px] font-bold text-ink-2 md:grid">
-      <span></span><span>Campaign</span><span>Window</span><span class="text-right">Games</span><span class="text-right">Accounts</span><span class="text-right">Player-hours</span>
-    </div>
-    {toc.map((c) => (
-      <a href="/campaigns" class="group grid grid-cols-[30px_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-rule py-2.5 no-underline md:grid-cols-[36px_minmax(0,1fr)_190px_110px_100px_90px]">
-        <span class="tnum text-[12px] font-bold text-ink-3">{String(c.id).padStart(2, "0")}</span>
-        <span class="text-[13.5px] font-semibold text-ink group-hover:text-signal-ink">{c.label}</span>
-        <span class="tnum col-start-2 text-[12px] text-ink-3 md:col-start-3"><DateRange a={c.first_day} b={c.last_day} /></span>
-        <span class="tnum text-right text-[13px] font-bold text-signal-ink md:col-start-4">{c.lobbies.toLocaleString("en-US")}</span>
-        <span class="tnum hidden text-right text-[13px] text-ink-2 md:block md:col-start-5">{c.accounts.length.toLocaleString("en-US")}</span>
-        <span class="tnum hidden text-right text-[13px] text-ink-2 md:block md:col-start-6">{Math.round(c.hours).toLocaleString("en-US")}</span>
-      </a>
-    ))}
   </section>
 
   <!-- ================= most active accounts ================= -->
-  <section class="mt-10">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">Most active accounts</h2>
-      <a href="/players" class="text-[12.5px] font-semibold no-underline hover:underline">All {players.length.toLocaleString("en-US")} archived players →</a>
+  <section class="mt-12">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <h2 class="text-[20px] font-extrabold tracking-[-0.015em]">{builds ? "Accounts that matched their team most often" : "Accounts in the most flagged games"}</h2>
+      <a href="/players" class="text-[13px] font-semibold">All {n(t.listed_players)} accounts</a>
     </div>
     <div class="mt-4 overflow-x-auto">
-    <table class="data">
-      <thead>
-        <tr>
-          <th>Player</th>
-          <th class="text-right">Bot games</th>
-          <th class="text-right">Matches archived</th>
-          <th class="text-right">Winrate</th>
-        </tr>
-      </thead>
-      <tbody>
-        {topAccounts.map((e) => (
-          <tr>
-            <td><PlayerTag id={e.account_id} name={e.names[0] ?? null} anonymous={!e.names.length} size={26} /></td>
-            <td class="tnum text-right font-bold text-signal-ink">{e.bot_games?.toLocaleString("en-US") ?? "—"}</td>
-            <td class="tnum text-right text-ink-2">{e.own_matches?.toLocaleString("en-US") ?? "—"}</td>
-            <td class="tnum text-right text-ink-2">{e.own_matches ? `${Math.round((100 * (e.own_wins ?? 0)) / e.own_matches)}%` : "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      <table class="data min-w-[640px]">
+        <thead>
+          {builds
+            ? <tr><th>Account</th><th class="text-right">Games with matching items</th><th class="text-right">Flagged games</th><th class="text-right">Hours in them</th></tr>
+            : <tr><th>Account</th><th class="text-right">Flagged games</th><th class="text-right">Hours in them</th><th class="text-right">Bot-like builds</th><th class="text-right">Short games</th></tr>}
+        </thead>
+        <tbody>
+          {s.top_accounts.map((a: any) => (
+            <tr>
+              <td>
+                <a href={`/player/?id=${a.id}`} class="inline-flex items-center gap-2 font-medium no-underline hover:underline">
+                  <img src={`/assets/avatars/${a.id}.jpg`} width="24" height="24" alt="" loading="lazy" class="bg-panel2 object-cover"
+                    onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'" />
+                  {a.name}
+                </a>
+              </td>
+              {builds ? (
+                <>
+                  <td class="tnum text-right font-semibold">{n(a.scripted)}</td>
+                  <td class="tnum text-right text-ink-2">{n(a.bot_games)}</td>
+                  <td class="tnum text-right text-ink-2">{n(a.bot_hours)}</td>
+                </>
+              ) : (
+                <>
+                  <td class="tnum text-right font-semibold">{n(a.bot_games)}</td>
+                  <td class="tnum text-right text-ink-2">{n(a.bot_hours)}</td>
+                  <td class="tnum text-right text-ink-2">{a.scripted ? n(a.scripted) : ""}</td>
+                  <td class="tnum text-right text-ink-2">
+                    {a.short ? `won ${n(a.short.wins)} of ${n(a.short.games)} short ranked` : a.fifteen ? `${n(a.fifteen.games)} of ${n(a.fifteen.of)} ended at 15:00` : ""}
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   </section>
 
-  <!-- ================= method note ================= -->
+  <!-- ================= limits ================= -->
   <section class="mt-12 max-w-[74ch] border-t-2 border-ink pt-4">
-    <h2 class="text-[13px] font-bold">Method</h2>
+    <h2 class="text-[15px] font-bold">Stuff to keep in mind</h2>
     <p class="prose mt-2 text-[15px]">
-      A game is classed as a bot lobby when two complete five-player parties are matched together
-      and at least one player is already linked to the network, or when a side ends with repeated
-      boots, only early-game items, several copies of one item, or no items. Party structure comes
-      from OpenDota where the replay survives, and from team grouping otherwise. Pages are archived
-      as they were scraped; accounts that do not hold up on review are removed. The
-      <a href="/players">player profiles</a> and <a href="/stacks">stack evidence</a> hold the
-      game-by-game record.
+      I found these games by following accounts from one match to the next, so this is a slice of
+      what's going on and not all of it. {n(t.anonymous_bot_slots)} players in flagged games hide
+      their match data, so I can't tell who they are. Party info comes from OpenDota and only exists
+      for {n(t.with_opendota)} of the {n(t.deep_matches)} games I looked at. If something here
+      looks wrong, it might be, and I take accounts down when they don't hold up.
     </p>
+    {control && builds ? (
+      <p class="prose mt-3 text-[15px]">
+        To get a feel for how often this goes off on normal games, I ran the same check over
+        {" "}{n(control.matches)} random public matches from {control.first_day} to {control.last_day}.
+        {" "}{control.matching === 0 ? "None" : n(control.matching)} of them had a team with matching
+        items{control.matching > 0 && <> ({((100 * control.matching) / control.matches).toFixed(2)}%)</>}.
+        {control.all_ten_boots_only !== undefined && (
+          <> {control.all_ten_boots_only === 0 ? "None" : n(control.all_ten_boots_only)} had all ten players on nothing but boots.</>
+        )}
+        {" "}A random game getting flagged isn't automatically a mistake, since these accounts play in
+        public games too, but it's a rough upper limit on how often the check is wrong.
+      </p>
+    ) : control ? (
+      <p class="prose mt-3 text-[15px]">
+        To get a feel for how often these checks go off on normal games, I ran them over
+        {" "}{n(control.matches)} random public matches from {control.first_day} to {control.last_day}.
+        {" "}{n(control.flagged)} of them got flagged ({pctStr(control.flagged, control.matches)}).
+        I also pulled {n(control.accounts.with_history)} random accounts out of those games:
+        {" "}{n(control.accounts.throwers)} had the short-ranked losing streak, {n(control.accounts.timed)} the
+        15-minute habit, and {n(control.accounts.strong_builds_3plus)} had bot-like builds in 3+ games.
+        {control.all_ten_boots_only !== undefined && (
+          <>{control.all_ten_boots_only === 0 ? "None" : n(control.all_ten_boots_only)} of the random games had all ten players on nothing but boots. </>
+        )}
+        A random game getting flagged isn't automatically a mistake, since these accounts play in
+        public games too, but it's a rough upper limit on how often the checks are wrong.
+      </p>
+    ) : (
+      <p class="prose mt-3 text-[15px]">
+        I haven't run these checks on a random bunch of normal games yet, so I don't know how often
+        they catch innocent players.
+      </p>
+    )}
   </section>
+
+  <script>
+    import { esc, num, fetchJsonGz, inventory, pagedTable, pagerRefs } from "../client/report.js";
+
+    const body = document.getElementById("b-body")!;
+    const total = Number(body.dataset.total) || 1;
+    fetchJsonGz("/report-data/builds.json.gz").then(({ builds }) => {
+      pagedTable({
+        body,
+        ...pagerRefs("b"),
+        rows: builds,
+        noun: ["build", "builds"],
+        emptyHtml: `<p class="py-3 text-[13px] text-ink-3">No build has that item. Try part of an item name.</p>`,
+        searchOf: (r) => ((r.items.length === 0 ? "empty " : "") + r.names.join(" ") + " " + r.items.join(" ")).toLowerCase(),
+        rowHtml: (r) => {
+          const single = r.count === 1 && r.single_match;
+          const href = single
+            ? r.single_scraped ? `/match/?id=${r.single_match}` : `https://www.opendota.com/matches/${r.single_match}`
+            : `/build/${r.id}`;
+          const share = (100 * r.count) / total;
+          return `<a href="${href}" class="group flex items-center gap-3 border-b border-rule py-[7px] no-underline hover:bg-hover-row sm:gap-4">
+            ${inventory(r.items, 26)}
+            <span class="tnum w-[70px] flex-none text-right text-[13px] font-bold text-ink group-hover:text-signal-ink">${num(r.count)}</span>
+            <span class="h-[6px] min-w-0 flex-1 bg-track"><span class="block h-full bg-signal" style="width:${share.toFixed(2)}%"></span></span>
+            <span class="tnum w-[52px] flex-none text-right text-[12px] text-ink-3">${share >= 1 ? Math.round(share) : share.toFixed(2)}%</span>
+          </a>`;
+        },
+      });
+    }, () => {
+      body.innerHTML = `<p class="loading">${esc("Couldn't load the builds. Reload to try again.")}</p>`;
+    });
+  </script>
 </Base>

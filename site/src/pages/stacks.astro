@@ -1,127 +1,73 @@
 ---
 import Base from "../layouts/Base.astro";
-import stacksStats from "../data/stacks.json";
-const network = { totals: stacksStats.totals };
-const recurring = Array.from({ length: stacksStats.stats.recurring });
-const singles = Array.from({ length: stacksStats.stats.singles });
+import s from "../data/summary.json";
+const t = s.totals;
+const n = (v: number) => (v ?? 0).toLocaleString("en-US");
 ---
-<Base title="Stacks" active="Stacks">
-  <script is:inline src="/paged-table.js"></script>
-  <script is:inline>
-    window.__stackCard = (function () {
-      const esc = window.__pagedTables.esc;
-      function memberRow(m) {
-        const isId = /^\d+$/.test(String(m));
-        if (!isId) {
-          return `<div class="flex items-center gap-1.5 text-ink-3" title="anonymous account (match data hidden)"><span class="inline-flex items-center justify-center bg-slate-600/40 text-[9px] font-bold text-slate-300" style="width:20px;height:20px">?</span><span class="max-w-[160px] truncate text-[12.5px] italic">${esc(m)}</span></div>`;
-        }
-        const info = (window.__stackMemberInfo || {})[String(m)];
-        const avatar = `<img src="/assets/avatars/${m}.jpg" width="20" height="20" loading="lazy" class="bg-panel2 object-cover grayscale" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">`;
-        if (info && info.dossier) {
-          return `<div class="flex min-w-0"><a href="/players/${m}" class="flex min-w-0 items-center gap-1.5 no-underline">${avatar}<span class="max-w-[160px] truncate text-[12.5px] text-slate-200 transition-colors hover:text-white">${esc(info.name || m)}</span></a></div>`;
-        }
-        if (info) {
-          return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="profile not archived yet">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(info.name || m)}</span></div>`;
-        }
-        return `<div class="flex items-center gap-1.5 min-w-0 text-ink-3" title="no bot-game evidence">${avatar}<span class="max-w-[160px] truncate text-[12.5px]">${esc(m)}</span></div>`;
-      }
-      function stackCard(g) {
-        const badge = g.verified
-          ? `<span class="pill pill-farm ml-1 align-middle" title="party structure from OpenDota replay parsing">verified party</span>`
-          : `<span class="pill pill-neutral ml-1 align-middle" title="unverified — inferred from same-team grouping; the replay no longer exists">unverified</span>`;
-        const members = g.members.map(memberRow).join("");
-        return `<div class="flex h-full flex-col border border-rule bg-sheet p-3">
-          <div class="mb-2 flex items-center justify-between gap-2">
-            <span class="whitespace-nowrap text-[12px] font-semibold text-ink">${g.matches} game${g.matches === 1 ? "" : "s"}${badge}</span>
-            <span class="tnum whitespace-nowrap text-[11px] text-ink-3">${esc((g.first || "").slice(0, 10))} → ${esc((g.last || "").slice(0, 10))}</span>
-          </div>
-          <div class="flex flex-col gap-1">${members}</div>
-        </div>`;
-      }
-      return { stackCard };
-    })();
-  </script>
-
+<Base title="Parties" active="Parties">
   <section class="border-b-2 border-ink pb-4">
-    <h1 class="text-[20px] font-extrabold tracking-[-0.015em]">Party stacks</h1>
-    <p class="mt-2 max-w-[84ch] text-[13.5px] leading-relaxed text-ink-2">
-      Player lineups that appear together in the {network.totals.deep_matches} archived bot games.
-      {network.totals.involved_players} accounts that played on the bot side have profiles in the
-      <a href="/players">players tab</a>; {network.totals.filler_players} accounts with no bot
-      games are shown without profiles. Stacks with party data from OpenDota are marked
-      <span class="pill pill-farm mx-1 align-middle">verified party</span>; eras whose replays have
-      expired are grouped by team and marked unverified.
+    <h1 class="text-[22px] font-extrabold tracking-[-0.015em]">Parties</h1>
+    <p class="mt-2 max-w-[76ch] text-[13.5px] leading-relaxed text-ink-2">
+      Groups of flagged accounts that queued together. {n(t.recurring_stacks)} of these lineups show up
+      in more than one game. Party info comes from OpenDota when it has it. When it doesn't, I've
+      grouped players on the same team and marked the lineup as a guess.
     </p>
   </section>
 
-  <section class="mt-8 border-t-2 border-ink pt-3">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-[13px] font-bold">Recurring stacks <span class="font-semibold text-ink-3">({recurring.length}, sorted by games)</span></h2>
-      <div class="flex items-center gap-2">
-        <input id="rec-search" type="search" placeholder="find player…" autocomplete="off"
-          class="h-[30px] w-44 px-2 py-1 text-[12px]" />
-        <select id="rec-size" class="h-[30px] px-1 text-[12px]">
-          <option value="12">12</option><option value="24">24</option><option value="48">48</option>
-        </select>
-      </div>
+  <section class="mt-6">
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+      <input id="s-search" type="search" placeholder="Search a name or account id" autocomplete="off" class="h-[30px] w-60 px-2 py-1 text-[12.5px]" />
+      <select id="s-show" class="h-[30px] px-1 text-[12.5px]" aria-label="Which lineups to show">
+        <option value="recurring">Lineups seen more than once</option>
+        <option value="single">Lineups seen once</option>
+      </select>
+      <select id="s-size" class="h-[30px] px-1 text-[12.5px]" aria-label="Lineups per page">
+        <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+      </select>
     </div>
-    <div id="rec-grid" class="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
-    <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-      <span id="rec-count"></span>
+    <div id="s-body" class="grid gap-x-8 md:grid-cols-2 xl:grid-cols-3"><p class="loading">Loading lineups...</p></div>
+    <div class="mt-3 flex items-center justify-between text-[12px] text-ink-3">
+      <span id="s-count" class="tnum"></span>
       <div class="flex items-center gap-2">
-        <button id="rec-prev" class="btn btn-ghost">‹ prev</button>
-        <span id="rec-page"></span>
-        <button id="rec-next" class="btn btn-ghost">next ›</button>
-      </div>
-    </div>
-  </section>
-
-  <section class="mt-10 border-t-2 border-ink pt-3">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-[13px] font-bold">One-off stacks <span class="font-semibold text-ink-3">({singles.length})</span></h2>
-      <div class="flex items-center gap-2">
-        <input id="sing-search" type="search" placeholder="find player…" autocomplete="off"
-          class="h-[30px] w-44 px-2 py-1 text-[12px]" />
-        <select id="sing-size" class="h-[30px] px-1 text-[12px]">
-          <option value="12">12</option><option value="24">24</option><option value="48">48</option>
-        </select>
-      </div>
-    </div>
-    <div id="sing-grid" class="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
-    <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-      <span id="sing-count"></span>
-      <div class="flex items-center gap-2">
-        <button id="sing-prev" class="btn btn-ghost">‹ prev</button>
-        <span id="sing-page"></span>
-        <button id="sing-next" class="btn btn-ghost">next ›</button>
+        <button id="s-prev" class="btn btn-ghost" disabled>Previous</button>
+        <span id="s-page" class="tnum"></span>
+        <button id="s-next" class="btn btn-ghost" disabled>Next</button>
       </div>
     </div>
   </section>
 
-  <script is:inline>
-    (function () {
-      const T = window.__pagedTables;
-      fetchJsonGz("/report-data/stacks.json.gz").then(({ stacks, memberInfo }) => {
-        window.__stackMemberInfo = memberInfo;
-        const initSet = (ids, rows) => T.init({
-          tbody: document.getElementById(ids.tbody),
-          search: document.getElementById(ids.search),
-          size: document.getElementById(ids.size),
-          count: document.getElementById(ids.count),
-          prev: document.getElementById(ids.prev),
-          next: document.getElementById(ids.next),
-          page: document.getElementById(ids.page),
-          rows,
-          rowHtml: window.__stackCard.stackCard,
-          emptyHtml: `<p class="text-[12px] text-slate-500">no stacks match</p>`,
-          searchOf: (g) => `${g.matches} ${g.members.join(" ")} ${g.members.map((m) => (memberInfo[String(m)] || {}).name || "").join(" ")}`.toLowerCase(),
-        });
-        const recurring = stacks.filter((g) => g.matches >= 2);
-        const singles = stacks.filter((g) => g.matches === 1).sort((a, b) => (b.first || "").localeCompare(a.first || ""));
-        initSet({ tbody: "rec-grid", search: "rec-search", size: "rec-size", count: "rec-count", prev: "rec-prev", next: "rec-next", page: "rec-page" }, recurring);
-        initSet({ tbody: "sing-grid", search: "sing-search", size: "sing-size", count: "sing-count", prev: "sing-prev", next: "sing-next", page: "sing-page" }, singles);
+  <script>
+    import { esc, num, day, fetchJsonGz, playerTag, pagedTable, pagerRefs } from "../client/report.js";
+
+    const body = document.getElementById("s-body")!;
+    fetchJsonGz("/report-data/stacks.json.gz").then(({ stacks, names }) => {
+      const lineup = (g) => `<div class="border-t-2 border-ink py-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-[13px] font-bold">${num(g.matches)} ${g.matches === 1 ? "game" : "games"} together</span>
+          <span class="tnum text-[12px] text-ink-3">${esc(day(g.first))}${g.last && day(g.last) !== day(g.first) ? ` to ${esc(day(g.last))}` : ""}</span>
+        </div>
+        <div class="mt-2 flex flex-col gap-1.5 text-[13px]">
+          ${g.members.map((id) => `<div class="flex min-w-0">${playerTag({ id, name: names[id] }, 20)}</div>`).join("")}
+          ${g.unlisted ? `<div class="text-[12.5px] text-ink-3">and ${g.unlisted} unnamed ${g.unlisted === 1 ? "account" : "accounts"}</div>` : ""}
+        </div>
+        ${g.verified ? "" : `<p class="mt-2 text-[12px] text-ink-3">Guessed from the team, no party data for these games.</p>`}
+      </div>`;
+      const FILTERS = { recurring: (g) => g.matches >= 2, single: (g) => g.matches === 1 };
+      const table = pagedTable({
+        body,
+        ...pagerRefs("s"),
+        rows: stacks,
+        filter: FILTERS.recurring,
+        noun: ["lineup", "lineups"],
+        emptyHtml: `<p class="py-3 text-[13px] text-ink-3">No lineup has that account.</p>`,
+        searchOf: (g) => g.members.map((id) => `${id} ${names[id] || ""}`).join(" ").toLowerCase(),
+        rowHtml: lineup,
       });
-    })();
+      document.getElementById("s-show")!.addEventListener("change", (e) => {
+        table.setFilter(FILTERS[(e.target as HTMLSelectElement).value]);
+      });
+    }, () => {
+      body.innerHTML = `<p class="loading">Couldn't load the lineups. Reload to try again.</p>`;
+    });
   </script>
-
 </Base>

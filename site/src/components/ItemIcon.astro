@@ -1,4 +1,5 @@
 ---
+import { itemName } from "../client/report.js";
 interface Props {
   slug?: string;
   name?: string;
@@ -12,7 +13,7 @@ const { slug, name, size = 26, empty = false, onPlate = false, class: cls = "" }
 // render the finished item's icon instead
 const isRecipe = (slug ?? "").startsWith("recipe-");
 const icon = isRecipe ? slug!.slice(7) : slug;
-const title = empty ? "empty build (no items)" : isRecipe ? `Recipe: ${name ?? slug}` : (name ?? slug);
+const title = empty || !slug ? "empty slot" : (name ?? itemName(slug));
 const h = Math.round(size * 0.727); // dotabuff item art is 88x64
 ---
 <span

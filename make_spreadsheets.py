@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""Regenerate bot_network.xlsx + players.csv + matches.csv from site data.
+"""Regenerate bot_network.xlsx + players.csv + matches.csv from the last
+data build (data/build/, written by build_data.py).
 Run with the project venv:  .venv/bin/python make_spreadsheets.py
 
-Columns reflect current bot-detection semantics:
-  bot_games / bot_hours       - verified lobby participations + archived bot-signature games
-  archived_bot_games          - archived (Dotabuff) matches matching the bot build signature
+Every registry account is exported with its evidence tier; the site names
+only the confirmed and probable ones.
+  tier                        - confirmed / probable / unverified
+  bot_games / bot_hours       - classified lobbies the account played in, and the time in them
+  scripted_games              - games finished with a scripted build
+  short_ranked_games / _wins  - ranked games that ended inside twenty minutes
+  archived_bot_games          - archived matches matching the bot build signature
 """
 import json
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
 from detection import has_build_evidence, is_bot_build
 
-net = json.load(open('site/src/data/network.json'))
-camps = json.load(open('site/src/data/campaigns.json'))['campaigns']
-pl = json.load(open('site/src/data/players.json'))
+net = json.load(open('data/build/network.json'))
+pl = json.load(open('data/build/players.json'))
 pl_by_id = {d['account_id']: d for d in pl}
 reg = {e['account_id']: e for e in net['players']}
-
-camp_of = {}
-for c in camps:
-    for a in c['accounts']:
-        camp_of.setdefault(a['account_id'], []).append(c['id'])
 
 
 def archived_stats(aid):
@@ -44,10 +43,11 @@ wb = Workbook()
 # ---------------- Players ----------------
 ws = wb.active
 ws.title = "Players"
-cols = ["account_id", "name", "bot_games", "bot_hours", "archived_matches",
+cols = ["account_id", "name", "tier", "bot_games", "bot_hours", "scripted_games",
+        "short_ranked_games", "short_ranked_wins", "archived_matches",
         "archived_bot_games", "archive_wins",
         "win_rate_pct", "rank", "first_seen", "last_seen",
-        "archive_first", "archive_last", "has_dossier", "campaigns"]
+        "archive_first", "archive_last", "has_dossier"]
 ws.append(cols)
 for e in net['players']:
     aid = e['account_id']
@@ -57,29 +57,28 @@ for e in net['players']:
     ws.append([
         aid,
         (e.get('names') or [""])[0],
+        e.get('tier'),
         e.get('bot_games') or 0,
         e.get('bot_hours') or 0,
+        e['evidence']['scripted_games'],
+        (e['evidence']['short_ranked'] or {}).get('games', 0),
+        (e['evidence']['short_ranked'] or {}).get('wins', 0),
         total, bot_n, wins, wr,
         (d.get('overview') or {}).get('rank'),
         e.get('first_seen'), e.get('last_seen'),
         e.get('own_first'), e.get('own_last'),
         bool(e.get('has_dossier')),
-        ";".join(str(c) for c in sorted(camp_of.get(aid, []))),
     ])
-for i, w in enumerate([13, 24, 10, 10, 16, 19, 12, 12, 16, 12, 12, 12, 12, 11, 11], 1):
+for i, w in enumerate([13, 24, 11, 10, 10, 14, 18, 17, 16, 19, 12, 12, 16, 12, 12, 12, 12, 11], 1):
     ws.column_dimensions[get_column_letter(i)].width = w
 ws.freeze_panes = "A2"
 
 # ---------------- Matches ----------------
 ws2 = wb.create_sheet("Matches")
-cols2 = ["match_id", "date", "campaign", "region", "lobby", "mode", "duration",
+cols2 = ["match_id", "date", "classified_by", "region", "lobby", "mode", "duration",
          "winner", "radiant_win", "bot_side_players", "anonymous_slots",
          "verified_5v5", "has_opendota", "roster_account_ids"]
 ws2.append(cols2)
-camp_of_match = {}
-for c in camps:
-    for m in c['matches']:
-        camp_of_match[m['match_id']] = c['id']
 for m in net['matches']:
     if not m.get('bot_sides'):
         continue
@@ -89,12 +88,12 @@ for m in net['matches']:
     parties = m.get('parties') or []
     v5 = m.get('has_opendota') and len(parties) >= 2 and all(len(p['members']) == 5 for p in parties)
     ws2.append([
-        m['match_id'], (m.get('date') or "")[:19], camp_of_match.get(m['match_id']),
-        m.get('region'), m.get('lobby'), m.get('mode'), m.get('duration'),
+        m['match_id'], (m.get('date') or "")[:19],
+        m.get('kind'), m.get('region'), m.get('lobby'), m.get('mode'), m.get('duration'),
         m.get('winner'), m.get('radiant_win'), len(bots), anon,
         bool(v5), bool(m.get('has_opendota')), ids,
     ])
-for i, w in enumerate([13, 20, 10, 12, 14, 14, 10, 16, 12, 16, 16, 12, 12, 60], 1):
+for i, w in enumerate([13, 20, 14, 12, 14, 14, 10, 16, 12, 16, 16, 12, 12, 60], 1):
     ws2.column_dimensions[get_column_letter(i)].width = w
 ws2.freeze_panes = "A2"
 

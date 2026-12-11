@@ -11,6 +11,18 @@ def _text(el) -> str:
     return re.sub(r"\s+", " ", el.get_text(" ", strip=True)) if el else ""
 
 
+def page_access(html: str) -> str:
+    """Why a player page shows what it shows: 'private' (the profile hides
+    its matches), 'signed-in' (the session cookie was accepted) or
+    'signed-out'. An empty match list means "end of history" only on a
+    signed-in page; signed out, Dotabuff withholds the list."""
+    if 'title="This profile is private"' in html:
+        return "private"
+    if re.search(r'data-user-id="\d+"', html):
+        return "signed-in"
+    return "signed-out"
+
+
 def parse_player_overview(html: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
 

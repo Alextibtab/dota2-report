@@ -1,8 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 
-// Static output: build to ./dist and deploy on Deno Deploy (static site)
-// or serve with `deno task serve`.
+// Static output: build to ./dist and deploy on Deno Deploy (static site).
 export default defineConfig({
   output: "static",
   vite: {

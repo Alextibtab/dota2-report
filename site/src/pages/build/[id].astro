@@ -1,8 +1,8 @@
 ---
 import Base from "../../layouts/Base.astro";
 import buildsData from "../../data/builds.json";
-import DebugExclude from "../../components/DebugExclude.astro";
 import ItemIcon from "../../components/ItemIcon.astro";
+import { buildName } from "../../client/report.js";
 
 export function getStaticPaths() {
   // single-appearance builds link straight to their match instead
@@ -13,143 +13,107 @@ export function getStaticPaths() {
 const { b } = Astro.props;
 const slots = b.items.length ? b.items : Array(6).fill("");
 ---
-<Base title={`Build ${b.id}`} active="Overview">
-  <script is:inline src="/paged-table.js"></script>
+<Base title={b.items.length ? buildName(b.items) : "Empty inventory"}>
 
   <section class="plate px-5 py-5 sm:px-7">
     <div class="flex flex-wrap items-center gap-x-7 gap-y-4">
       <span class="flex gap-[3px]">
-        {slots.map((s, i) => <ItemIcon slug={s || undefined} empty={!s} onPlate size={42} name={b.names[i]} />)}
+        {slots.map((s) => <ItemIcon slug={s || undefined} empty={!s} onPlate size={42} />)}
       </span>
       <div>
-        <h1 class="text-[20px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">Final build</h1>
-        <div class="tnum mt-1.5 text-[11.5px] text-plate-ink-2">build {b.id}</div>
-      </div>
-      <div class="ml-auto">
-        <DebugExclude kind="build" id={b.id} />
+        <h1 class="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-plate-ink">{b.items.length ? buildName(b.items) : "Empty inventory"}</h1>
+        <div class="mt-1 text-[12.5px] text-plate-ink-2">{b.items.length ? "What a player was holding when the game ended" : "No items at the end of the game"}</div>
       </div>
     </div>
     <div class="mt-6 grid max-w-[560px] grid-cols-3 gap-6">
       <div>
         <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.count.toLocaleString("en-US")}</div>
-        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">times seen</div>
+        <div class="mt-1 text-[12px] font-semibold text-plate-ink-2">times seen</div>
       </div>
       <div>
         <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.unique_matches.toLocaleString("en-US")}</div>
-        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">games</div>
+        <div class="mt-1 text-[12px] font-semibold text-plate-ink-2">games</div>
       </div>
       <div>
         <div class="tnum text-[27px] font-extrabold leading-none tracking-[-0.02em] text-plate-ink">{b.accounts.toLocaleString("en-US")}</div>
-        <div class="mt-1 text-[11px] font-semibold text-plate-ink-2">accounts</div>
+        <div class="mt-1 text-[12px] font-semibold text-plate-ink-2">accounts</div>
       </div>
     </div>
   </section>
 
-  <div class="mt-8 grid gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-    <section class="min-w-0 border-t-2 border-ink pt-3">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-[13px] font-bold">Games with this build ({b.unique_matches.toLocaleString("en-US")})</h2>
-        <div class="flex items-center gap-2">
-          <input id="bm-search" type="search" placeholder="filter…" autocomplete="off" class="h-[30px] w-44 px-2 py-1 text-[12px]" />
-          <select id="bm-size" class="h-[30px] px-1 text-[12px]">
-            <option value="25">25</option><option value="50">50</option><option value="100">100</option>
-          </select>
-        </div>
-      </div>
-      <div class="max-h-[640px] overflow-auto">
-        <table class="data">
-          <thead><tr><th>Date</th><th>Match</th><th>Region</th><th>Mode</th><th class="text-right">Duration</th><th>Winner</th><th class="text-right">Players</th></tr></thead>
-          <tbody id="bm-tbody"></tbody>
-        </table>
-      </div>
-      <div class="mt-3 flex items-center justify-between text-[11.5px] text-ink-3">
-        <span id="bm-count" class="tnum"></span>
-        <div class="flex items-center gap-2">
-          <button id="bm-prev" class="btn btn-ghost" disabled>‹ prev</button>
-          <span id="bm-page" class="tnum"></span>
-          <button id="bm-next" class="btn btn-ghost" disabled>next ›</button>
-        </div>
-      </div>
-    </section>
+  <div id="build" data-id={b.id}><p class="loading">Loading games with this build...</p></div>
+  <noscript><p class="loading">This page needs JavaScript to list the games and accounts.</p></noscript>
 
-    <section class="min-w-0 border-t-2 border-ink pt-3">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-[13px] font-bold">Accounts (<span id="ba-total" class="tnum">…</span>)</h2>
-        <div class="flex items-center gap-2">
-          <input id="ba-search" type="search" placeholder="find player…" autocomplete="off" class="h-[30px] w-44 px-2 py-1 text-[12px]" />
-          <select id="ba-size" class="h-[30px] px-1 text-[12px]">
-            <option value="25">25</option><option value="50">50</option><option value="100">100</option>
-          </select>
-        </div>
-      </div>
-      <div class="max-h-[640px] overflow-auto">
-        <table class="data">
-          <thead><tr><th>Player</th><th class="text-right">Games</th></tr></thead>
-          <tbody id="ba-tbody"></tbody>
-        </table>
-      </div>
-      <div class="mt-3 flex items-center justify-between text-[11.5px] text-ink-3">
-        <span id="ba-count" class="tnum"></span>
-        <div class="flex items-center gap-2">
-          <button id="ba-prev" class="btn btn-ghost" disabled>‹ prev</button>
-          <span id="ba-page" class="tnum"></span>
-          <button id="ba-next" class="btn btn-ghost" disabled>next ›</button>
-        </div>
-      </div>
-    </section>
-  </div>
+  <script>
+    import { esc, num, day, fetchJsonGz, loadError, playerTag, pagedTable, pager, pagerRefs } from "../../client/report.js";
 
-  <script define:vars={{ buildId: b.id }}>
-    // table rows come from the per-build payload (report-data/builds/<id>.json)
-    (function () {
-      const T = window.__pagedTables;
-      const e = T.esc;
-      fetchJsonGz(`/report-data/builds/${buildId}.json.gz`).then(({ matches, accounts }) => {
-        document.getElementById("ba-total").textContent = accounts.length.toLocaleString("en-US");
-        T.init({
-          tbody: document.getElementById("bm-tbody"),
-          search: document.getElementById("bm-search"),
-          size: document.getElementById("bm-size"),
-          count: document.getElementById("bm-count"),
-          prev: document.getElementById("bm-prev"),
-          next: document.getElementById("bm-next"),
-          page: document.getElementById("bm-page"),
-          rows: matches,
-          rowHtml: (m) => `<tr>
-            <td class="tnum whitespace-nowrap text-ink-3">${m.date ? m.date.slice(0, 10) : "—"}</td>
-            <td class="whitespace-nowrap">${
-              m.scraped
-                ? `<a href="/matches/${m.match_id}" class="tnum no-underline hover:underline">${m.match_id}</a>`
-                : `<a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="not deep-scraped — opens opendota">${m.match_id}</a>`
-            }</td>
-            <td class="text-ink-2">${e(m.region ?? "—")}</td>
-            <td class="text-ink-2">${e(m.mode ?? "—")}</td>
-            <td class="tnum text-right text-ink-2">${e(m.duration ?? "—")}</td>
-            <td class="${m.radiant_win === true ? "win" : m.radiant_win === false ? "loss" : ""}">${e(m.winner ?? "—")}</td>
-            <td class="tnum text-right font-semibold text-signal-ink">${m.players}</td>
-          </tr>`,
-          emptyHtml: `<tr><td colspan="7" class="text-ink-3">no matches match</td></tr>`,
-          searchOf: (m) => `${m.match_id} ${m.region || ""} ${m.mode || ""} ${m.date || ""}`.toLowerCase(),
-        });
-        T.init({
-          tbody: document.getElementById("ba-tbody"),
-          search: document.getElementById("ba-search"),
-          size: document.getElementById("ba-size"),
-          count: document.getElementById("ba-count"),
-          prev: document.getElementById("ba-prev"),
-          next: document.getElementById("ba-next"),
-          page: document.getElementById("ba-page"),
-          rows: accounts,
-          rowHtml: (a) => `<tr>
-            <td>${a.name
-              ? `<a href="/players/${a.account_id}" class="no-underline hover:underline">${e(a.name)}</a>`
-              : `<a href="https://www.dotabuff.com/players/${a.account_id}" target="_blank" rel="noopener" class="tnum text-ink-3 no-underline hover:text-ink-2" title="no profile — opens dotabuff">${a.account_id}</a>`}</td>
-            <td class="tnum text-right font-semibold text-signal-ink">${a.games.toLocaleString("en-US")}</td>
-          </tr>`,
-          emptyHtml: `<tr><td colspan="2" class="text-ink-3">no accounts match</td></tr>`,
-          searchOf: (a) => `${a.account_id} ${a.name || ""}`.toLowerCase(),
-        });
+    const root = document.getElementById("build")!;
+    const controls = (id, placeholder) => `<div class="flex items-center gap-2">
+      <input id="${id}-search" type="search" placeholder="${placeholder}" autocomplete="off" class="h-[30px] w-52 px-2 py-1 text-[12.5px]">
+      <select id="${id}-size" class="h-[30px] px-1 text-[12.5px]" aria-label="Rows per page"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+    </div>`;
+
+    fetchJsonGz(`/report-data/builds/${root.dataset.id}.json.gz`).then(({ matches, accounts, unlisted_accounts }) => {
+      root.innerHTML = `<div class="mt-8 grid gap-x-10 gap-y-9 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <section class="min-w-0 border-t-2 border-ink pt-3">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[13px] font-bold">Games with this build (${num(matches.length)})</h2>
+            ${controls("g", "Search a match, region or date")}
+          </div>
+          <div class="overflow-x-auto">
+          <table class="data min-w-[640px]">
+            <thead><tr><th>Date</th><th>Match</th><th>Region</th><th>Queue</th><th class="text-right">Length</th><th class="text-right">Players with it</th></tr></thead>
+            <tbody id="g-body"></tbody>
+          </table>
+          </div>
+          ${pager("g")}
+        </section>
+        <section class="min-w-0 border-t-2 border-ink pt-3">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[13px] font-bold">Accounts (${num(accounts.length)})</h2>
+            ${controls("a", "Search a name or id")}
+          </div>
+          ${unlisted_accounts ? `<p class="mb-2 text-[12.5px] text-ink-3">${num(unlisted_accounts)} more accounts ended with this build but aren't named.</p>` : ""}
+          <table class="data w-full table-fixed">
+            <colgroup><col><col class="w-[26%]"></colgroup>
+            <thead><tr><th>Account</th><th class="text-right">Games</th></tr></thead>
+            <tbody id="a-body"></tbody>
+          </table>
+          ${pager("a")}
+        </section>
+      </div>`;
+      pagedTable({
+        body: document.getElementById("g-body"),
+        ...pagerRefs("g"),
+        rows: matches,
+        noun: ["game", "games"],
+        emptyHtml: `<tr><td colspan="6" class="text-ink-3">Nothing matches. Clear the search to see them all.</td></tr>`,
+        searchOf: (m) => `${m.match_id} ${m.region || ""} ${m.lobby || ""} ${m.mode || ""} ${m.date || ""}`.toLowerCase(),
+        rowHtml: (m) => `<tr>
+          <td class="tnum whitespace-nowrap text-ink-2">${esc(day(m.date))}</td>
+          <td class="whitespace-nowrap">${m.scraped
+            ? `<a href="/match/?id=${m.match_id}" class="tnum">${m.match_id}</a>`
+            : `<a href="https://www.opendota.com/matches/${m.match_id}" target="_blank" rel="noopener" class="tnum text-ink-3" title="Opens on OpenDota">${m.match_id}</a>`}</td>
+          <td class="text-ink-2">${esc(m.region || "")}</td>
+          <td class="text-ink-2">${esc([m.lobby, m.mode].filter(Boolean).join(" "))}</td>
+          <td class="tnum text-right text-ink-2">${esc(m.duration || "")}</td>
+          <td class="tnum text-right font-semibold">${m.players}</td>
+        </tr>`,
       });
-    })();
+      pagedTable({
+        body: document.getElementById("a-body"),
+        ...pagerRefs("a"),
+        rows: accounts,
+        noun: ["account", "accounts"],
+        emptyHtml: `<tr><td colspan="2" class="text-ink-3">No account matches that.</td></tr>`,
+        searchOf: (a) => `${a.account_id} ${a.name || ""}`.toLowerCase(),
+        rowHtml: (a) => `<tr>
+          <td><span class="flex min-w-0">${playerTag({ id: a.account_id, name: a.name })}</span></td>
+          <td class="tnum text-right font-semibold">${num(a.games)}</td>
+        </tr>`,
+      });
+    }, (err) => {
+      root.innerHTML = `<p class="loading">${esc(loadError(err, "build"))}</p>`;
+    });
   </script>
 </Base>

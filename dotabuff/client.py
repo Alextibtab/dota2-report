@@ -27,6 +27,10 @@ IMPERSONATIONS = ["chrome", "chrome124", "firefox", "safari"]
 FORBIDDEN_HEADERS = {"user-agent", "cookie", "accept-encoding", "content-length"}
 
 
+class NotFound(RuntimeError):
+    """Dotabuff has no such page (HTTP 404). Retrying will not help."""
+
+
 def load_session(path: Path | None) -> dict:
     if not path or not path.exists():
         return {}
@@ -63,9 +67,11 @@ class DotabuffClient:
         self.impersonate = impersonate
         self.rate = RateLimiter(min_delay, max_delay)
         self.verbose = verbose
-        self.jar = curl_requests.Cookies()
+        # one HTTP session for the whole run: connections are reused and any
+        # cookie Cloudflare refreshes mid-run is kept
+        self.http = curl_requests.Session(impersonate=impersonate)
         for name, value in self.session["cookies"].items():
-            self.jar.set(name, value, domain="www.dotabuff.com", path="/")
+            self.http.cookies.set(name, value, domain="www.dotabuff.com", path="/")
 
     def get(self, path: str, params: dict | None = None, retries: int = 4) -> str:
         url = path if path.startswith("http") else BASE + path
@@ -76,12 +82,10 @@ class DotabuffClient:
         for attempt in range(retries + 1):
             self.rate.wait()
             try:
-                resp = curl_requests.get(
+                resp = self.http.get(
                     url,
                     params=params,
                     headers=headers,
-                    cookies=self.jar,
-                    impersonate=self.impersonate,
                     timeout=45,
                     allow_redirects=True,
                 )
@@ -108,7 +112,11 @@ class DotabuffClient:
                     "browser, export to session.json (matching user-agent), or try "
                     "another --impersonate value."
                 )
-            resp.raise_for_status()
+            # every failure leaves this method as a RuntimeError, so one bad
+            # page can be skipped by callers without ending a long job
+            if code == 404:
+                raise NotFound(f"HTTP 404 on {url}")
+            raise RuntimeError(f"HTTP {code} on {url}")
         raise RuntimeError("unreachable")
 
     def log(self, msg: str):

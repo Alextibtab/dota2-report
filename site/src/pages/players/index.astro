@@ -1,82 +1,105 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { readFileSync } from "node:fs";
-// parse at build time — importing the 150 MB JSON as a module makes V8 OOM
-const players = JSON.parse(readFileSync("src/data/players.json", "utf8"));
+import s from "../../data/summary.json";
+const t = s.totals;
+const builds = (s as any).focus === "builds";
+const n = (v: number) => (v ?? 0).toLocaleString("en-US");
 ---
-<Base title="Players" active="Players">
-  <script is:inline src="/paged-table.js"></script>
-
-  <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b-2 border-ink pb-3">
-    <h1 class="text-[20px] font-extrabold tracking-[-0.015em]">Player register</h1>
-    <p class="text-[12.5px] text-ink-3">{players.length.toLocaleString("en-US")} archived profiles · sorted by bot games</p>
+<Base title="Accounts" active="Players">
+  <div class="border-b-2 border-ink pb-4">
+    <h1 class="text-[22px] font-extrabold tracking-[-0.015em]">Accounts</h1>
+    <p class="mt-2 max-w-[76ch] text-[13.5px] leading-relaxed text-ink-2">
+      {builds ? (
+        <>{n(t.listed_players)} accounts that finished a game with nearly the same items as most of
+        their team: {n(t.confirmed_players)} in three or more games (strong signs)
+        and {n(t.probable_players)} once or twice (some signs). {n(t.unverified_players)} more were
+        on a team like that with different items of their own and aren't listed.</>
+      ) : (
+        <>{n(t.listed_players)} accounts where something about their own games looks off:
+        {n(t.confirmed_players)} with strong signs and {n(t.probable_players)} with some. Each page shows
+        exactly what. {n(t.unverified_players)} more were only in the same games and aren't listed.</>
+      )}
+    </p>
   </div>
 
   <div class="mt-4 flex flex-wrap items-center gap-2">
-    <input id="p-search" type="search" placeholder="find player…" autocomplete="off" class="h-[30px] w-56 px-2 py-1 text-[12.5px]" />
-    <select id="p-size" class="h-[30px] px-1 text-[12.5px]">
-      <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+    <input id="p-search" type="search" placeholder="Search a name or account id" autocomplete="off" class="h-[30px] w-60 px-2 py-1 text-[12.5px]" />
+    <select id="p-show" class="h-[30px] px-1 text-[12.5px]" aria-label="Which accounts to show">
+      <option value="all">All accounts</option>
+      <option value="confirmed">Strong signs</option>
+      <option value="probable">Some signs</option>
+      {!builds && <option value="short">Lose their short ranked games</option>}
+      {!builds && <option value="fifteen">End games right at 15 minutes</option>}
     </select>
-    <span id="p-count" class="tnum ml-auto text-[11.5px] text-ink-3"></span>
+    <select id="p-size" class="h-[30px] px-1 text-[12.5px]" aria-label="Rows per page">
+      <option value="15">15</option><option value="30">30</option><option value="60">60</option>
+    </select>
   </div>
 
-  <div id="p-grid" class="mt-2"></div>
-
-  <div class="mt-4 flex items-center justify-between text-[11.5px] text-ink-3">
-    <span></span>
+  <div id="p-body" class="mt-2"><p class="loading">Loading accounts...</p></div>
+  <div class="mt-3 flex items-center justify-between text-[12px] text-ink-3">
+    <span id="p-count" class="tnum"></span>
     <div class="flex items-center gap-2">
-      <button id="p-prev" class="btn btn-ghost" disabled>‹ prev</button>
+      <button id="p-prev" class="btn btn-ghost" disabled>Previous</button>
       <span id="p-page" class="tnum"></span>
-      <button id="p-next" class="btn btn-ghost" disabled>next ›</button>
+      <button id="p-next" class="btn btn-ghost" disabled>Next</button>
     </div>
   </div>
 
-  <script is:inline>
-    (function () {
-      const T = window.__pagedTables;
-      const e = T.esc;
-      const MEDALS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"];
-      const medalIdx = (rank) => MEDALS.findIndex((mm) => (rank || "").trim().startsWith(mm));
-      function cardHtml(c) {
-        const mi = medalIdx(c.rank);
-        const medal = mi >= 0 ? `<img src="/assets/rank/rank_icon_${mi + 1}.png" width="13" height="13" class="inline align-[-2px]" alt="" title="${e(c.rank)}">` : "";
-        const meta = [];
-        meta.push(`<span class="tnum">${c.id}</span>`);
-        if (c.rank) meta.push(`<span>${medal} ${e(c.rank)}</span>`);
-        if (c.first) meta.push(`<span class="tnum">${e(c.first)} → ${e(c.last)}</span>`);
-        const deep = c.deep ? `${c.deep} ${c.fromLobby ? "lobby" : "archived"} ${c.deep === 1 ? "game" : "games"}` : "";
-        if (deep) meta.push(`<span>${deep}</span>`);
-        const fig = (v, label) =>
-          `<div class="min-w-0 text-right"><div class="tnum text-[15px] font-extrabold leading-none">${v}</div><div class="mt-1 truncate text-[10.5px] text-ink-3">${label}</div></div>`;
-        return `<a href="/players/${c.id}" class="group grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-rule py-2.5 no-underline">
-          <img src="/assets/avatars/${c.id}.jpg" alt="" width="42" height="42" loading="lazy" class="h-[42px] w-[42px] object-cover grayscale transition-[filter] duration-150 group-hover:grayscale-0" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">
-          <div class="min-w-0">
-            <div class="truncate font-semibold text-ink transition-colors group-hover:text-signal-ink">${e(c.name)}</div>
-            <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3">${meta.join("")}</div>
-          </div>
-          <div class="hidden w-[292px] flex-none grid-cols-4 gap-4 sm:grid">
-            ${fig(c.matches, "matches")}
-            ${fig(`<span class="text-signal-ink">${c.botGames ?? 0}</span>`, "bot games")}
-            ${fig(c.winrate !== null && c.winrate !== undefined ? `${c.winrate}%` : "—", "winrate")}
-            ${fig(c.heroes, "heroes")}
-          </div>
-        </a>`;
-      }
-      fetchJsonGz("/report-data/player_cards.json.gz").then(({ cards }) => {
-        T.init({
-          tbody: document.getElementById("p-grid"),
-          search: document.getElementById("p-search"),
-          size: document.getElementById("p-size"),
-          count: document.getElementById("p-count"),
-          prev: document.getElementById("p-prev"),
-          next: document.getElementById("p-next"),
-          page: document.getElementById("p-page"),
-          rows: cards,
-          rowHtml: cardHtml,
-          emptyHtml: `<p class="py-4 text-[12px] text-ink-3">no players match</p>`,
-          searchOf: (c) => `${c.name} ${c.id}`.toLowerCase(),
-        });
+  <script>
+    import { esc, num, fetchJsonGz, tierPill, pagedTable, pagerRefs, FOCUS } from "../../client/report.js";
+
+    const body = document.getElementById("p-body")!;
+    const MEDALS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"];
+    const fig = (value, label) =>
+      `<div class="min-w-0 text-right"><div class="tnum text-[15px] font-extrabold leading-none">${value}</div><div class="mt-1 text-[12px] text-ink-3">${label}</div></div>`;
+
+    function card(c) {
+      const mi = MEDALS.findIndex((m) => (c.rank || "").trim().startsWith(m));
+      const meta = [`<span class="tnum">${c.id}</span>`];
+      if (c.rank) meta.push(`<span>${mi >= 0 ? `<img src="/assets/rank/rank_icon_${mi + 1}.png" width="14" height="14" class="inline align-[-2px]" alt=""> ` : ""}${esc(c.rank)}</span>`);
+      if (c.first) meta.push(`<span class="tnum">${esc(c.first)} to ${esc(c.last)}</span>`);
+      if (c.private) meta.push(`<span>private profile</span>`);
+      return `<a href="/player/?id=${c.id}" class="group grid grid-cols-[42px_minmax(0,1fr)] items-center gap-x-4 border-b border-rule py-2.5 no-underline sm:grid-cols-[42px_minmax(0,1fr)_auto]">
+        <img src="/assets/avatars/${c.id}.jpg" alt="" width="42" height="42" loading="lazy" class="h-[42px] w-[42px] object-cover" onerror="this.onerror=null;this.src='/assets/avatars/default.jpg'">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2"><span class="truncate font-semibold text-ink group-hover:text-signal-ink">${esc(c.name)}</span>${tierPill(c.tier)}</div>
+          <div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-ink-3">${meta.join("")}</div>
+        </div>
+        ${FOCUS === "builds" ? `<div class="hidden flex-none sm:block">
+          ${fig(num(c.scripted), "games with matching items")}
+        </div>` : `<div class="hidden w-[330px] flex-none grid-cols-3 gap-4 sm:grid">
+          ${fig(num(c.botGames), "flagged games")}
+          ${fig(c.scripted ? num(c.scripted) : "0", "bot-like builds")}
+          ${c.short
+            ? fig(`${num(c.short.wins)} of ${num(c.short.games)}`, "short ranked won")
+            : c.fifteen ? fig(`${num(c.fifteen.games)} of ${num(c.fifteen.of)}`, "ended at 15:00") : fig("", "")}
+        </div>`}
+      </a>`;
+    }
+
+    fetchJsonGz("/report-data/player_cards.json.gz").then(({ cards }) => {
+      const table = pagedTable({
+        body,
+        ...pagerRefs("p"),
+        rows: cards,
+        noun: ["account", "accounts"],
+        emptyHtml: `<p class="py-4 text-[13px] text-ink-3">No account matches that. ${FOCUS === "builds" ? "Only accounts whose own items matched their team's are listed." : "Accounts with nothing odd of their own aren't listed."}</p>`,
+        searchOf: (c) => `${c.name} ${c.id}`.toLowerCase(),
+        rowHtml: card,
       });
-    })();
+      const FILTERS = {
+        all: null,
+        confirmed: (c) => c.tier === "confirmed",
+        probable: (c) => c.tier === "probable",
+        short: (c) => c.role === "thrower",
+        fifteen: (c) => !!c.fifteen,
+      };
+      document.getElementById("p-show")!.addEventListener("change", (e) => {
+        table.setFilter(FILTERS[(e.target as HTMLSelectElement).value]);
+      });
+    }, () => {
+      body.innerHTML = `<p class="loading">Couldn't load the accounts. Reload to try again.</p>`;
+    });
   </script>
 </Base>

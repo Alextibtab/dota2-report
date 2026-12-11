@@ -1,0 +1,141 @@
+---
+// Classified games per week as small multiples, one per kind of evidence
+// (three kinds normally, two under the "builds" focus). One month holds most of the scripted-build games, so a shared
+// scale would flatten everything else; each row keeps a linear scale of its
+// own, labelled with its maximum. The chart is fluid (SVG viewBox), so it
+// cannot overflow a narrow screen.
+interface Week {
+  week: string;
+  start: string;
+  lobbies: number;
+  scripted: number;
+  short: number;
+  linked: number;
+  boots?: number;
+  kit?: number;
+  event: boolean;
+}
+interface Props {
+  weeks: Week[];
+  focus?: string | null;
+  // first day to draw (YYYY-MM-DD); earlier weeks are left off the chart
+  from?: string;
+}
+const { weeks: allWeeks, focus, from } = Astro.props;
+const weeks = from ? allWeeks.filter((w) => w.start >= from) : allWeeks;
+const N = Math.max(weeks.length, 1);
+const n = (v: number) => v.toLocaleString("en-US");
+const SERIES = focus === "builds"
+  ? [
+      { key: "boots", label: "Nothing but boots", short: "nothing but boots", fill: "fill-signal", bg: "bg-signal" },
+      { key: "kit", label: "Matching items", short: "matching items", fill: "fill-short", bg: "bg-short" },
+    ]
+  : [
+      { key: "scripted", label: "Bot-like builds", short: "bot-like builds", fill: "fill-signal", bg: "bg-signal" },
+      { key: "short", label: "Suspiciously short games", short: "suspiciously short", fill: "fill-short", bg: "bg-short" },
+      { key: "linked", label: "Same accounts again", short: "same accounts again", fill: "fill-linked", bg: "bg-linked" },
+    ];
+const valueOf = (w: Week, key: string) => ((w as any)[key] as number) ?? 0;
+const panels = SERIES.map((sr) => {
+  const values = weeks.map((w) => valueOf(w, sr.key));
+  const max = Math.max(...values, 1);
+  return {
+    ...sr,
+    max,
+    total: values.reduce((a, b) => a + b, 0),
+    // 100 units tall; a week with any games is at least ~2px on a 64px row
+    bars: values.map((v) => (v ? Math.max(3.2, (100 * v) / max) : 0)),
+  };
+});
+
+// the Monster Hunter event window, marked across every row
+const ev = weeks.map((w, i) => (w.event ? i : -1)).filter((i) => i >= 0);
+const band = ev.length ? { left: (ev[0] / N) * 100, width: ((ev[ev.length - 1] - ev[0] + 1) / N) * 100 } : null;
+
+// one tick per calendar year, at its first week
+const years: { label: string; left: number }[] = [];
+weeks.forEach((w, i) => {
+  const y = w.start.slice(0, 4);
+  if (!years.length || years[years.length - 1].label !== y) years.push({ label: y, left: (i / N) * 100 });
+});
+
+const tipData = weeks.map((w) => [w.start, ...SERIES.map((sr) => valueOf(w, sr.key))]);
+const tipSeries = SERIES.map((sr) => [sr.bg, sr.short]);
+---
+<div class="relative mt-6" data-weekly={JSON.stringify(tipData)} data-series={JSON.stringify(tipSeries)}>
+  {band && (
+    <div class="pointer-events-none absolute inset-y-0 border-x border-dashed border-event/60 bg-event/[0.07]"
+      style={`left:${band.left}%;width:${band.width}%`}>
+      <span class="absolute bottom-full mb-1 left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[12px] font-semibold text-event sm:block">
+        Monster Hunter event
+      </span>
+    </div>
+  )}
+  <div class="pointer-events-none absolute inset-y-0 w-px bg-ink" data-cross hidden></div>
+
+  {panels.map((p) => (
+    <div class="pt-3 first:pt-0">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+        <span class="flex items-center gap-1.5 text-[13px] font-semibold">
+          <span class={`chart-key ${p.bg}`}></span>{p.label}
+          <span class="tnum font-normal text-ink-3">{n(p.total)}</span>
+        </span>
+        <span class="chart-axis">busiest week: {n(p.max)}</span>
+      </div>
+      <svg viewBox={`0 0 ${N * 10} 100`} preserveAspectRatio="none" class="mt-1 block h-16 w-full border-b border-ink-3" aria-hidden="true">
+        {p.bars.map((h, i) => h > 0 && <rect x={i * 10 + 1} y={100 - h} width="8" height={h} class={p.fill} />)}
+      </svg>
+    </div>
+  ))}
+
+  <div class="relative mt-1 h-5 chart-axis">
+    {years.map((y, i) => (
+      <span class="absolute" style={`left:${y.left}%`}>{i + 1 < years.length && years[i + 1].left - y.left < 6 ? "" : y.label}</span>
+    ))}
+  </div>
+</div>
+{band && <p class="mt-1 text-[12px] text-event sm:hidden">The shaded band is the Monster Hunter event.</p>}
+
+<script>
+  // Hover readout: one crosshair across the rows, every series listed.
+  for (const host of document.querySelectorAll<HTMLElement>("[data-weekly]")) {
+    const weeks: [string, ...number[]][] = JSON.parse(host.dataset.weekly || "[]");
+    const series: [string, string][] = JSON.parse(host.dataset.series || "[]");
+    const cross = host.querySelector<HTMLElement>("[data-cross]")!;
+    const tip = document.createElement("div");
+    tip.className = "chart-tip";
+    tip.hidden = true;
+    host.appendChild(tip);
+    const row = (key: string, value: number, label: string) => {
+      const div = document.createElement("div");
+      div.className = "flex items-center gap-1.5";
+      const sw = document.createElement("span");
+      sw.className = `chart-key ${key}`;
+      const b = document.createElement("b");
+      b.textContent = value.toLocaleString("en-US");
+      const t = document.createElement("span");
+      t.textContent = label;
+      div.append(sw, b, t);
+      return div;
+    };
+    host.addEventListener("pointermove", (e) => {
+      const box = host.getBoundingClientRect();
+      const i = Math.min(weeks.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * weeks.length)));
+      const [start, ...values] = weeks[i];
+      cross.hidden = false;
+      cross.style.left = `${((i + 0.5) / weeks.length) * 100}%`;
+      tip.replaceChildren();
+      const head = document.createElement("div");
+      head.textContent = `Week of ${start}`;
+      tip.append(head, ...series.map(([key, label], k) => row(key, values[k] ?? 0, label)));
+      tip.hidden = false;
+      const x = Math.min(Math.max(0, e.clientX - box.left + 12), box.width - tip.offsetWidth);
+      tip.style.left = `${x}px`;
+      tip.style.top = "0px";
+    });
+    host.addEventListener("pointerleave", () => {
+      tip.hidden = true;
+      cross.hidden = true;
+    });
+  }
+</script>

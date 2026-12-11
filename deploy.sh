@@ -8,6 +8,10 @@
 # upload to the prebuilt assets and avoids rebuilding Astro on the builder
 # (the builder does not have the scraped data).
 #
+# `spa` makes the host answer an unknown path with the home page instead of a
+# 404. The home page forwards the old per-record addresses (/matches/123,
+# /players/123) to the shared pages (/match/?id=123, /player/?id=123).
+#
 # Auth: `deno deploy` stores its token in the system keyring on first use, or
 # set DENO_DEPLOY_TOKEN.
 set -euo pipefail
@@ -29,7 +33,8 @@ cat > "$STAGE/deno.json" <<EOF
     "app": "$APP",
     "runtime": {
       "type": "static",
-      "cwd": "./site/dist-deploy"
+      "cwd": "./site/dist-deploy",
+      "spa": true
     }
   }
 }

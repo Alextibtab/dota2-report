@@ -2,9 +2,8 @@
   "tasks": {
     "install": "deno install --allow-scripts",
     "dev": "deno run -A npm:astro dev",
-    "build": "deno run -A --v8-flags=--max-old-space-size=24576 npm:astro build",
+    "build": "deno run -A npm:astro build",
     "preview": "deno run -A npm:astro preview",
-    "serve": "deno run -A ./serve.ts",
     "check": "deno run -A npm:astro check"
   },
   "deploy": {
@@ -12,6 +11,3 @@
     "app": "account-tracking"
   }
 }
-
-
-

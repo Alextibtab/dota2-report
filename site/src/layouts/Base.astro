@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import meta from "../data/meta.json";
+import site from "../../site.config.json";
 
 interface Props {
   title: string;
@@ -9,28 +10,35 @@ interface Props {
 const { title, active } = Astro.props;
 const nav = [
   { href: "/", label: "Overview" },
-  { href: "/campaigns", label: "Campaigns" },
-  { href: "/stacks", label: "Stacks" },
-  { href: "/players", label: "Players" },
-  // served by `deno task serve`, not part of the static build — hidden
-  // automatically where the job API is unreachable (see script below)
-  { href: "/live", label: "Live" },
+  { href: "/players", label: "Accounts", key: "Players" },
+  { href: "/stacks", label: "Parties" },
 ];
 const updated = (meta.generated || "").slice(0, 10);
-const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
+const description = site.description;
+// a URL or mailto: address for corrections and removal requests
+// (site.config.json). Nothing is promised in the footer until it is set.
+const contact = (site.contact || "").trim();
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-focus={(meta as any).focus || undefined}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title} · Smurf Report</title>
+  <title>{title} | {site.name}</title>
   <meta name="description" content={description} />
-  <meta property="og:title" content={`${title} · Smurf Report`} />
+  <meta property="og:title" content={`${title} | ${site.name}`} />
   <meta property="og:description" content={description} />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#eef0f2" />
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
+  <script is:inline>
+    // Matches and accounts used to have a page each (/matches/123, /players/123).
+    // The live host serves the home page for those old addresses; send them on.
+    (function () {
+      var old = location.pathname.match(/^\/(matches|players)\/(\d+)\/?$/);
+      if (old) location.replace((old[1] === "matches" ? "/match/?id=" : "/player/?id=") + old[2]);
+    })();
+  </script>
   <script is:inline>
     // Theme: saved preference wins, otherwise follow the OS setting.
     // Runs before first paint so there is no flash of the wrong theme.
@@ -62,21 +70,6 @@ const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
       }
     })();
   </script>
-  <script is:inline>
-    // Report payloads (/report-data/**.json.gz) ship gzipped to stay under
-    // Deno Deploy's 1 GiB deployment limit. Inflate them before use.
-    // DecompressionStream is in every current browser; if the host already
-    // decoded the response (content-encoding set), res.json() works directly.
-    window.fetchJsonGz = async function (url) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("HTTP " + res.status + " for " + url);
-      if (res.headers.get("content-encoding")) return res.json();
-      if (typeof DecompressionStream === "undefined") {
-        throw new Error("This browser cannot decompress the report data — please update it.");
-      }
-      return new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json();
-    };
-  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -98,15 +91,14 @@ const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
           </g>
           <rect x="24" y="12" width="10" height="10" fill="#c8371d" />
         </svg>
-        <span class="text-[14.5px] font-extrabold tracking-[-0.01em] text-ink">Smurf Report</span>
+        <span class="text-[14.5px] font-extrabold tracking-[-0.01em] text-ink">{site.name}</span>
       </a>
       <nav class="ml-auto flex items-center gap-0.5">
         {nav.map((n) => (
           <a
             href={n.href}
-            data-nav={n.label === "Live" ? "live" : undefined}
             class={`px-2.5 py-1.5 text-[12.5px] font-semibold no-underline transition-colors duration-100 ${
-              active === n.label
+              active === (n.key ?? n.label)
                 ? "text-ink underline decoration-signal decoration-2 underline-offset-[6px]"
                 : "text-ink-2 hover:text-ink"
             }`}
@@ -135,20 +127,17 @@ const description = "A report on arranged Dota 2 lobbies that farm game-hours.";
     <slot />
   </main>
   <footer class="mt-12 border-t-2 border-ink">
-    <div class="mx-auto flex max-w-[1240px] flex-wrap items-baseline gap-x-6 gap-y-1 px-5 py-5 text-[11.5px] text-ink-3">
-      <span>Pages archived from Dotabuff · party data via OpenDota</span>
-      <span class="tnum">Rebuilt {updated}</span>
-      <span class="ml-auto">Compiled for review — corrections and removal requests welcome.</span>
+    <div class="mx-auto flex max-w-[1240px] flex-wrap items-baseline gap-x-6 gap-y-1 px-5 py-5 text-[12px] text-ink-3">
+      <span>Match data from Dotabuff and OpenDota. Not affiliated with Valve.</span>
+      <span class="tnum">Last updated {updated}.</span>
+      {contact && (
+        <span class="ml-auto">
+          Think an account is here by mistake? <a href={contact}>Tell me</a> and I'll take a look.
+        </span>
+      )}
     </div>
   </footer>
   <script is:inline>
-    // The Live tab needs the job API from `deno task serve` — remove it on
-    // static hosts where /api/jobs doesn't exist so it never dead-ends.
-    fetch("/api/jobs").then(
-      (r) => { if (!r.ok) document.querySelectorAll('[data-nav="live"]').forEach((el) => el.remove()); },
-      () => document.querySelectorAll('[data-nav="live"]').forEach((el) => el.remove()),
-    );
-
     // theme toggle label (the theme itself was applied in <head>)
     (function () {
       var btn = document.querySelector("[data-theme-toggle]");
