@@ -1,7 +1,7 @@
 ---
 // One page for every match (/match/?id=<match id>); the record itself is
-// fetched from /report-data/matches/<id>.json.gz. A page per match would be
-// 400,000 near-identical files, more than the deployment has room for.
+// fetched from its bundle under /report-data/match-bundles/. A page per match
+// would be 400,000 near-identical files, more than the deployment can take.
 import Base from "../../layouts/Base.astro";
 ---
 <Base title="Match">
@@ -11,7 +11,7 @@ import Base from "../../layouts/Base.astro";
   <noscript><p class="loading">This page needs JavaScript to show the match.</p></noscript>
 
   <script>
-    import { esc, day, fetchJsonGz, loadError, inventory, heroIcon, playerTag, kindPill, ruleLines, pageId, setTitle, FOCUS } from "../../client/report.js";
+    import { esc, day, fetchRecord, loadError, inventory, heroIcon, playerTag, kindPill, ruleLines, pageId, setTitle, FOCUS } from "../../client/report.js";
 
     const root = document.getElementById("match")!;
     const id = pageId();
@@ -119,7 +119,7 @@ import Base from "../../layouts/Base.astro";
       root.innerHTML = `<p class="loading">No match picked. Open one from an <a href="/players">account's games</a>.</p>`;
     } else {
       setTitle(`Match ${id}`);
-      fetchJsonGz(`/report-data/matches/${id}.json.gz`).then(render, (err) => {
+      fetchRecord("match", id).then(render, (err) => {
         root.innerHTML = `<p class="loading">${esc(loadError(err, "match"))}</p>`;
       });
     }

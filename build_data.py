@@ -7,8 +7,9 @@ Reads:
 
 Writes three kinds of output, so the site build never loads the full dataset:
   site/src/data/            small build-time JSON (summary, id lists, builds)
-  site/public/report-data/  gzipped payloads the pages fetch (one per match,
-                            player and build)
+  site/public/report-data/  gzipped payloads the pages fetch: one per build,
+                            and the match and account records packed into
+                            bundles (match-bundles/, player-bundles/)
   data/build/               the full classified dataset for local tools
                             (network.json, players.json) - never shipped
   data/report.sqlite        the same data as tables, for ad-hoc queries
@@ -663,6 +664,43 @@ def load_json(p: Path):
         return None
 
 
+# Match and account records are packed into this many files each, by
+# id % count. One file per record is 440,000 files, and the Deno Deploy upload
+# gave out at that count (Dec 2026); a bundle is about 100 kB gzipped.
+# site/src/client/report.js (BUNDLES) has to use the same numbers.
+MATCH_BUNDLES = 2048
+PLAYER_BUNDLES = 2048
+
+
+class RecordBundles:
+    """Per-record payloads packed into a fixed number of gzipped JSON files:
+    `<folder>/<id % count>.json.gz` holds {"<id>": record, ...}. Records are
+    held as encoded JSON until close(), which replaces the folder's bundles."""
+
+    def __init__(self, folder: Path, count: int):
+        self.folder, self.count = folder, count
+        self.parts: dict[int, list[bytes]] = defaultdict(list)
+
+    def add(self, record_id: int, obj) -> None:
+        self.add_json(record_id, json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode())
+
+    def add_json(self, record_id: int, encoded: bytes) -> None:
+        rid = int(record_id)
+        self.parts[rid % self.count].append(b'"%d":%s' % (rid, encoded))
+
+    def close(self) -> int:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        for f in self.folder.glob("*.json.gz"):
+            f.unlink()
+        for n, parts in self.parts.items():
+            # mtime=0: the same records give the same bytes, so a deploy only
+            # uploads the bundles that changed
+            (self.folder / f"{n}.json.gz").write_bytes(gzip.compress(b"{" + b",".join(parts) + b"}", 6, mtime=0))
+        written = len(self.parts)
+        self.parts = defaultdict(list)
+        return written
+
+
 def write_payload(path: Path, obj) -> None:
     """Write a client-side JSON payload, gzipped.
 
@@ -677,7 +715,7 @@ def write_payload(path: Path, obj) -> None:
     if plain != path and plain.exists():
         plain.unlink()
     data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
-    path.write_bytes(gzip.compress(data, 6))
+    path.write_bytes(gzip.compress(data, 6, mtime=0))
 
 
 def load_exclusions() -> dict[int, str]:
@@ -1317,13 +1355,16 @@ def build_network(verdicts: dict, digest: dict[int, dict]) -> dict:
     name_of = {e["account_id"]: (e.get("names") or [None])[0] for e in registry}
     # clear stale payloads: ids that no longer qualify must not keep serving
     # pages from an older build
-    for stale in ("builds", "players", "matches"):
+    for stale in ("builds",):
         if (PUB / stale).is_dir():
             for f in (PUB / stale).glob("*.json*"):
                 f.unlink()
         (PUB / stale).mkdir(parents=True, exist_ok=True)
-    # campaign pages are gone: drop the payloads an older build left behind
-    shutil.rmtree(PUB / "campaigns", ignore_errors=True)
+    # campaign pages are gone, and matches and accounts are bundled now (the
+    # bundles replace themselves, see RecordBundles): drop what an older build
+    # left behind
+    for gone in ("campaigns", "players", "matches"):
+        shutil.rmtree(PUB / gone, ignore_errors=True)
     for k, v in agg_builds.most_common():
         bid = build_id(k)
         if bid in review["builds"]:
@@ -1980,10 +2021,12 @@ def main():
 
     # ---- player pages ----
     summaries = []
+    player_bundles = RecordBundles(PUB / "player-bundles", PLAYER_BUNDLES)
     for e in listed:
         summary, rows = build_dossier(e, by_match, review["matches"], focus)
-        write_payload(PUB / "players" / f"{e['account_id']}.json.gz", {**summary, "rows": rows})
+        player_bundles.add(e["account_id"], {**summary, "rows": rows})
         summaries.append(summary)
+    player_bundles.close()
     summaries.sort(key=lambda d: (
         -d["evidence"]["scripted_games"] if focus == "builds" else 0,
         -d["stats"]["bot_games"], -d["stats"]["matches"],
@@ -2013,8 +2056,10 @@ def main():
     print(f"player pages: {len(cards)} ({time.time() - t0:.0f}s)")
 
     # ---- match pages ----
+    match_bundles = RecordBundles(PUB / "match-bundles", MATCH_BUNDLES)
     for md in network["matches"]:
-        write_payload(PUB / "matches" / f"{md['match_id']}.json.gz", match_payload(md, listed_ids, display_names))
+        match_bundles.add(md["match_id"], match_payload(md, listed_ids, display_names))
+    match_bundles.close()
     print(f"match pages: {len(network['matches'])} ({time.time() - t0:.0f}s)")
 
     # rank distribution across listed accounts with public profiles
@@ -2162,7 +2207,8 @@ def main():
     else:
         summary["control"] = None
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False))
-    # id lists for getStaticPaths: one static shell per match and player
+    # id lists: every match with a record, and the listed accounts (the deploy
+    # copy keeps only their avatars, see tools/shrink_avatars.py)
     (OUT / "ids.json").write_text(json.dumps({
         "matches": [m["match_id"] for m in network["matches"]],
         "players": [[d["account_id"], d["name"]] for d in summaries],

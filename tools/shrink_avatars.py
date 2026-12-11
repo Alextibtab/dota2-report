@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Shrink the avatars in a deploy copy of the site, in place.
+"""Trim the avatars in a deploy copy of the site, in place.
 
 Steam avatars are downloaded at 184x184 (about 11 kB each, 0.8 GiB for the
-77,000 on disk). The site never shows one larger than 72 px, so the deploy copy
-carries them at 96 px, which is about a quarter of the bytes. The originals in
-site/public/assets/avatars are not touched.
+77,000 on disk), for every account the scraper has looked at. The site only
+shows a listed account's avatar and never larger than 72 px, so the deploy
+copy keeps the listed accounts' avatars (the "players" list in
+site/src/data/ids.json) and carries them at 96 px: 30,000 files and 75 MiB.
+The originals in site/public/assets/avatars are not touched.
 
-Usage: python3 tools/shrink_avatars.py site/dist-deploy/assets/avatars
+Usage: python3 tools/shrink_avatars.py site/dist-deploy/assets/avatars site/src/data/ids.json
 """
+import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -36,11 +39,24 @@ def shrink(path: str) -> tuple[int, int]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
+    if len(sys.argv) != 3 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]):
         print(__doc__.strip().splitlines()[-1], file=sys.stderr)
         return 2
     folder = sys.argv[1]
-    paths = [os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith((".jpg", ".jpeg"))]
+    with open(sys.argv[2]) as f:
+        listed = {str(entry[0]) for entry in json.load(f)["players"]}
+    paths, dropped = [], 0
+    for name in os.listdir(folder):
+        stem, ext = os.path.splitext(name)
+        if ext.lower() not in (".jpg", ".jpeg"):
+            continue
+        # numbered files are accounts; anything else (default.jpg) stays
+        if stem.isdigit() and stem not in listed:
+            os.remove(os.path.join(folder, name))
+            dropped += 1
+        else:
+            paths.append(os.path.join(folder, name))
+    print(f"avatars: dropped {dropped} for accounts the site does not show")
     before = after = 0
     with ProcessPoolExecutor() as pool:
         for b, a in pool.map(shrink, paths, chunksize=500):

@@ -1,5 +1,6 @@
 // Shared client code for pages that render a record fetched from
-// /report-data (one gzipped JSON per match, player and build).
+// /report-data (gzipped JSON: one file per build, matches and accounts in
+// bundles).
 // Imported by the page scripts, so Astro bundles it once.
 
 export const esc = (v) =>
@@ -23,6 +24,17 @@ export async function fetchJsonGz(url) {
   if (res.headers.get("content-encoding")) return res.json();
   if (typeof DecompressionStream === "undefined") throw new Error("old-browser");
   return new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
+// Match and account records are packed into bundles by id % count:
+// /report-data/match-bundles/<n>.json.gz holds {"<id>": record, ...}.
+// The counts have to match MATCH_BUNDLES and PLAYER_BUNDLES in build_data.py.
+const BUNDLES = { match: 2048, player: 2048 };
+export async function fetchRecord(kind, id) {
+  const n = BigInt(id) % BigInt(BUNDLES[kind]);
+  const bundle = await fetchJsonGz(`/report-data/${kind}-bundles/${n}.json.gz`);
+  if (!Object.hasOwn(bundle, id)) throw new Error("not-found");
+  return bundle[id];
 }
 
 // The match and account pages are one file each; the record they show is

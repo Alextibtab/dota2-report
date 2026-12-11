@@ -323,8 +323,9 @@ offline once the CSS/fonts/icons are in the cache.
 - `data/page-assets/` — cached CSS/fonts/icons for viewing archived pages
 - `site/` — Astro + Tailwind (Deno 2 runtime), static output in `site/dist`.
   Match, account and build pages are small static shells that
-  fetch their record from `site/public/report-data/**.json.gz`, so the site
-  builds in seconds and never loads the dataset
+  fetch their record from `site/public/report-data/**.json.gz` (matches and
+  accounts from bundles of about 100 kB), so the site builds in seconds and
+  never loads the dataset
 - `site/site.config.json` — site name, description, the contact link for
   corrections (the footer shows it only when `contact` is set) and the
   `focus` switch (see "The builds focus" above)
@@ -360,12 +361,15 @@ for example `python3 -m http.server 8000 --bind 127.0.0.1 -d site/dist`.
   (the CLI excludes generated files via `.gitignore`) and runs
   `deno deploy --prod`. Authenticate once via the `deno deploy` browser flow
   (token in the system keyring) or `DENO_DEPLOY_TOKEN`. Deno Deploy takes at most
-  1 GiB per deployment, and three things keep the site under it: client-side
-  JSON is written as `report-data/**.json.gz` and inflated with
-  `DecompressionStream`; matches and accounts share one page each
-  (`/match/?id=<match id>`, `/player/?id=<account id>`) instead of a file per
-  record; and `tools/shrink_avatars.py` resizes the avatars in the deploy copy
-  to 96 px. The build script fails if the budget is exceeded. The app runs in
+  1 GiB per deployment, and its upload gave out at 520,000 files. What keeps
+  the site inside both: client-side JSON is written as
+  `report-data/**.json.gz` and inflated with `DecompressionStream`; matches
+  and accounts share one page each (`/match/?id=<match id>`,
+  `/player/?id=<account id>`) and their records are packed into 2,048 bundles
+  each (`report-data/match-bundles/<id % 2048>.json.gz`, the same for
+  `player-bundles`); and `tools/shrink_avatars.py` keeps only the listed
+  accounts' avatars in the deploy copy, at 96 px. The build script fails if
+  either budget is exceeded. The app runs in
   single-page mode, so the old `/matches/<id>` and `/players/<id>` addresses
   land on the home page, which forwards them to the shared pages.
 

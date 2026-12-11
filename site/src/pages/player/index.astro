@@ -1,7 +1,7 @@
 ---
 // One page for every listed account (/player/?id=<account id>); the dossier is
-// fetched from /report-data/players/<id>.json.gz. A page per account would be
-// 33,000 near-identical files in the deployment.
+// fetched from its bundle under /report-data/player-bundles/. A page per
+// account would be 33,000 near-identical files in the deployment.
 import Base from "../../layouts/Base.astro";
 ---
 <Base title="Account" active="Players">
@@ -12,7 +12,7 @@ import Base from "../../layouts/Base.astro";
 
   <script>
     import {
-      esc, num, day, pct, fetchJsonGz, loadError, inventory, slot, heroIcon, tierPill,
+      esc, num, day, pct, fetchRecord, loadError, inventory, slot, heroIcon, tierPill,
       evidenceLines, pagedTable, pager, pagerRefs, pageId, setTitle, FOCUS,
     } from "../../client/report.js";
 
@@ -293,7 +293,7 @@ import Base from "../../layouts/Base.astro";
       root.innerHTML = `<p class="loading">No account picked. <a href="/players">Browse the accounts</a> and open one from there.</p>`;
     } else {
       setTitle(`Account ${id}`);
-      fetchJsonGz(`/report-data/players/${id}.json.gz`).then((p) => {
+      fetchRecord("player", id).then((p) => {
         setTitle(p.name || `Account ${id}`);
         render(p);
       }, (err) => {
