@@ -4,6 +4,7 @@ session.json
 
 # ---- scraped data (kept locally, regenerates via the pipeline) ----
 # everything under data/ is ignored except the hand-curated exclusion list
+# and one published export
 # (note: /data/* rather than /data/ — excluding the dir itself would make
 # the re-inclusions below ineffective). Includes the compressed raw-page
 # archive (data/archive/) and cached page assets (data/page-assets/).
@@ -11,6 +12,10 @@ session.json
 !/data/network/
 /data/network/*
 !/data/network/excluded.json
+# ... and the published list of accounts from all-ten Power Treads games
+!/data/exports/
+/data/exports/*
+!/data/exports/power_treads_all_ten_players.txt
 
 # ---- generated site data (regenerates via `python3 build_data.py`) ----
 site/src/data/*.json
