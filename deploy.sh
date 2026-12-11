@@ -8,9 +8,15 @@
 # upload to the prebuilt assets and avoids rebuilding Astro on the builder
 # (the builder does not have the scraped data).
 #
-# `spa` makes the host answer an unknown path with the home page instead of a
-# 404. The home page forwards the old per-record addresses (/matches/123,
-# /players/123) to the shared pages (/match/?id=123, /player/?id=123).
+# Deno Deploy takes an upload at about 6.5 files a second and cancels a
+# revision after 5 minutes, so tools/deploy_staged.py sends a large change in
+# instalments: preview revisions of 1,500 new files each, then the production
+# deploy. A change of under 1,500 files is one production deploy as before.
+#
+# `spa` in the staged config makes the host answer an unknown path with the
+# home page instead of a 404. The home page forwards the old per-record
+# addresses (/matches/123, /players/123) to the shared pages (/match/?id=123,
+# /player/?id=123).
 #
 # Auth: `deno deploy` stores its token in the system keyring on first use, or
 # set DENO_DEPLOY_TOKEN.
@@ -22,23 +28,4 @@ APP=$(python3 -c "import json;print(json.load(open('$ROOT/site/deno.json'))['dep
 
 bash "$ROOT/make-deploy-snapshot.sh"
 
-STAGE=${DEPLOY_STAGE:-/tmp/opencode/deploy-site}
-rm -rf "$STAGE"
-mkdir -p "$STAGE/site"
-cp -a "$ROOT/site/dist-deploy" "$STAGE/site/dist-deploy"
-cat > "$STAGE/deno.json" <<EOF
-{
-  "deploy": {
-    "org": "$ORG",
-    "app": "$APP",
-    "runtime": {
-      "type": "static",
-      "cwd": "./site/dist-deploy",
-      "spa": true
-    }
-  }
-}
-EOF
-
-cd "$STAGE"
-deno deploy --prod --org "$ORG" --app "$APP"
+python3 "$ROOT/tools/deploy_staged.py" "$ROOT/site/dist-deploy" "$ORG" "$APP"

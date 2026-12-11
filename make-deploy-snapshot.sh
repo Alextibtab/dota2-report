@@ -19,8 +19,8 @@ cp -a dist dist-deploy
 # largest one shown is 72 px).
 python3 ../tools/shrink_avatars.py dist-deploy/assets/avatars src/data/ids.json
 
-# Deno Deploy caps a deployment at 1 GiB, and its upload gave out at 520,000
-# files (Dec 2026; 38,000 had worked). What keeps the site inside both:
+# Deno Deploy caps a deployment at 1 GiB, and every new file costs upload time
+# (see tools/deploy_staged.py). What keeps the site small on both counts:
 # client JSON ships gzipped (report-data/**.json.gz, inflated by the pages),
 # matches and accounts share one page each (/match/?id=, /player/?id=) with
 # their records packed into bundles, and the avatars above are trimmed. That
@@ -30,7 +30,7 @@ BYTES=$(du -sb dist-deploy | cut -f1)
 FILES=$(find dist-deploy -type f | wc -l)
 echo "build ready: site/dist-deploy ($((BYTES / 1048576)) MiB, $FILES files)"
 if [ "$FILES" -gt 60000 ]; then
-  echo "ERROR: site/dist-deploy has $FILES files; the Deno Deploy upload is only known to work up to about 38,000" >&2
+  echo "ERROR: site/dist-deploy has $FILES files; a full upload of that many would take hours of instalments" >&2
   exit 1
 fi
 if [ "$BYTES" -gt 1073741824 ]; then

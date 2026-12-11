@@ -358,18 +358,27 @@ for example `python3 -m http.server 8000 --bind 127.0.0.1 -d site/dist`.
   permanent exclusions into `excluded.json`.
 - Deploys are static: `bash deploy.sh` builds `site/dist-deploy` (the static
   directory configured on the Deno Deploy app), stages it outside the repo
-  (the CLI excludes generated files via `.gitignore`) and runs
-  `deno deploy --prod`. Authenticate once via the `deno deploy` browser flow
-  (token in the system keyring) or `DENO_DEPLOY_TOKEN`. Deno Deploy takes at most
-  1 GiB per deployment, and its upload gave out at 520,000 files. What keeps
-  the site inside both: client-side JSON is written as
-  `report-data/**.json.gz` and inflated with `DecompressionStream`; matches
-  and accounts share one page each (`/match/?id=<match id>`,
-  `/player/?id=<account id>`) and their records are packed into 2,048 bundles
-  each (`report-data/match-bundles/<id % 2048>.json.gz`, the same for
+  (the CLI excludes generated files via `.gitignore`) and deploys it with
+  `tools/deploy_staged.py`. One upload cannot carry a big change (a revision
+  is cancelled after 5 minutes, and an upload of 1,500 small files is
+  rejected), so new files go up 800 at a time as preview revisions and a
+  final `deno deploy --prod` makes the whole site live. Progress is kept in
+  `data/progress/deploy-uploaded.json`: an interrupted run carries on from
+  where it stopped, and a small change is a single production deploy. Run it
+  from your own terminal: each step reads the login from the system keyring,
+  which asks for a password once it has locked. Authenticate once via the
+  `deno deploy` browser flow (token in the system keyring) or
+  `DENO_DEPLOY_TOKEN`.
+- Deno Deploy takes at most 1 GiB per deployment, and every new file costs
+  upload time. What keeps the site small on both counts: client-side JSON is
+  written as `report-data/**.json.gz` and inflated with
+  `DecompressionStream`; matches and accounts share one page each
+  (`/match/?id=<match id>`, `/player/?id=<account id>`) and their records are
+  packed into 2,048 bundles each
+  (`report-data/match-bundles/<id % 2048>.json.gz`, the same for
   `player-bundles`); and `tools/shrink_avatars.py` keeps only the listed
-  accounts' avatars in the deploy copy, at 96 px. The build script fails if
-  either budget is exceeded. The app runs in
+  accounts' avatars in the deploy copy, at 96 px. The build script fails
+  above 1 GiB or 60,000 files. The app runs in
   single-page mode, so the old `/matches/<id>` and `/players/<id>` addresses
   land on the home page, which forwards them to the shared pages.
 
